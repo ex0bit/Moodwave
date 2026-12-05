@@ -1,4 +1,4 @@
-"""Python port of Norm v1 (Tools/Normalizer.cs; rules in docs/cloud-middle-layer.md §5.5).
+"""Python port of Norm v1 (Tools/Normalizer.cs; rules in docs/normalization.md §1).
 
 Research scripts must use this, not str.lower()/casefold(): the C# app stores tags and entity keys
 under Norm v1 keys, and Python's own casing differs (final sigma, Turkish İ, ß).

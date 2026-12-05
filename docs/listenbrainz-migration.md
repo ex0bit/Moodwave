@@ -30,7 +30,7 @@ stay research-only (non-commercial licence). The old service is not named in new
 
 ## Next
 
-**Status 2 Dec 2026:** 1–3 and 6 done; 4–5 continue in `ROADMAP.md` (v0.6).
+**Status 2 Dec 2026:** 1–3 and 6 done; 4–5 continued in v0.6.
 
 1. **Run the grabber once** (`dotnet test`, then `dotnet run`): first run is a full sync (~105 requests);
    check `Local listens` = ListenBrainz count, and that `listen_mbids` fills.
@@ -44,4 +44,4 @@ stay research-only (non-commercial licence). The old service is not named in new
 5. **Chain without new community tags:** new tracks fall through to Discogs album → Discogs artist.
    Archive-tagged music keeps its scores in research runs only. Watch the share of plays scored from the archive shrink.
 6. **Docs:** product spec, cloud middle layer (registry inputs: Discogs + MBIDs + crowd ratings; archive research-only),
-   parametrics §2 chain names, README, `docs/reference/lastfm-api.md` → archive.
+   parametrics §2 chain names, README, the Last.fm API notes → archive.

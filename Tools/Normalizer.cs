@@ -7,7 +7,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 
 /// <summary>
-/// Normalization specification v1 implementation as defined in cloud-middle-layer.md §5.5.
+/// Normalization specification v1 implementation as defined in docs/normalization.md §1.
 /// Provides deterministic Unicode normalization (NFKC + case folding), punctuation unification,
 /// packaging-noise alias generation (preserving structural variants), and truncated 64-bit SHA-256 hashing.
 /// </summary>

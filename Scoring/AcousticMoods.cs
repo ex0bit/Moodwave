@@ -9,7 +9,7 @@ using System.IO;
 /// Reads AcousticBrainz moods per track from research's acousticbrainz_top2k.csv
 /// (columns artist, track, mood_party, mood_aggressive, mood_relaxed; rows without data are skipped,
 /// a later row for the same track key wins). In the app, album/artist arousal will come from the
-/// registry snapshot instead (docs/cloud-middle-layer.md §6.1).
+/// shared score table instead.
 /// </summary>
 public static class AcousticMoods
 {

@@ -10,7 +10,7 @@ Writes (private repo Moodwave-data, versioned):
   Moodwave-data/ratings/placements.csv   key, axis, value, at, questions, artist, album   (latest export wins per album/axis)
   Moodwave-data/ratings/events.jsonl     every answer, deduplicated by (at, target, axis, q)
 Then rebuild the page: build_rating_page.py picks up the placements as references. Placements become benchmarks
-or exceptions only after review (crowd-rating.md §5); this script doesn't touch the lexicon.
+or exceptions only after review; this script doesn't touch the lexicon.
 """
 import argparse, csv, json, re, sys, pathlib
 sys.path[:0] = [str(p) for p in pathlib.Path(__file__).resolve().parents[1].iterdir() if p.is_dir()]  # scripts/*

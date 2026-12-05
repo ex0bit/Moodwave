@@ -1,4 +1,4 @@
-"""Build the one-rater crowd-rating prototype (crowd-rating.md v0.x, ROADMAP v0.7) as a local HTML page.
+"""Build the one-rater crowd-rating prototype (v0.7) as a local HTML page.
 
 Data embedded in the page (it contains your library, so it goes to the git-ignored Output/rating/); reads the
 anchors, exceptions and your placements from the private Moodwave-data repo next to this one:
@@ -6,7 +6,7 @@ anchors, exceptions and your placements from the private Moodwave-data repo next
   ear values (references): valence anchors (v_jens, else v_claude), energy anchors in the library (lanes proposal),
   the exceptions table (data/lexicon/album_overrides_v1.csv), and every placement you've made before
   (--answers: Moodwave-data/ratings/placements.csv, from import_answers.py)
-The page asks A-B-C placement questions (crowd-rating.md §3.2): window around the current estimate, random shift
+The page asks A-B-C placement questions: window around the current estimate, random shift
 (±0.2 / ±0.1 / none), spacing 0.2 / 0.1 / 0.05, finer near the edges; references from your own library (A and C by
 plays, B nearest their midpoint); option D: none of these (pick one of your placed albums, or "much lower / higher").
 Answers stay in the browser (localStorage) until you press Export, which downloads a JSON for import_answers.py.

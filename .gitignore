@@ -10,4 +10,3 @@ tree.txt
 # local secrets
 .env
 *.env
-research/brainz/

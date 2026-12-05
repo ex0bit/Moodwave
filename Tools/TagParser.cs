@@ -9,7 +9,7 @@ using Moodwave.Models;
 
 /// <summary>
 /// Parses artist.getTopTags / album.getTopTags / track.getTopTags responses.
-/// Handles the Last.fm quirks documented in docs/reference/lastfm-api.md §2:
+/// Handles the Last.fm quirks:
 /// "tag" can be an array, a single object (one tag), empty, or missing; "count" can be a number,
 /// a string, or missing; error 6 means "not found". Tag names are normalized with Norm v1 and
 /// stored raw otherwise: interpreting them is the lexicon's job, so no filtering happens here.

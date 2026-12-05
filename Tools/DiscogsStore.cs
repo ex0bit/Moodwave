@@ -12,7 +12,7 @@ using Moodwave.Scoring;
 /// masters_subset.sqlite (genres, styles, credited artists), artists_subset.sqlite (names,
 /// variations, aliases; artists with masters) and album_matches.csv (library album → master).
 /// Built by research/scripts/discogs/discogs_filter.py and discogs_match.py. In the app the same
-/// data will come from the registry snapshot instead (docs/cloud-middle-layer.md §6.1).
+/// data will come from the shared score table instead.
 /// </summary>
 public static class DiscogsStore
 {

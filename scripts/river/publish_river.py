@@ -1,5 +1,5 @@
 """Publish the River to GitHub Pages, under the same random path as the rating page:
-https://<user>.github.io/Moodwave/<random>/river/
+https://<user>.github.io/Moodwave/<random>/River/
 
   python3 scripts/river/build_epochs.py
   python3 scripts/river/publish_river.py            # commit onto gh-pages and push
@@ -27,5 +27,5 @@ html = page.read_bytes()
 if b'<meta name="robots"' not in html:
     html = html.replace(b"<head>", b'<head><meta name="robots" content="noindex">', 1)
 rnd = scramble_path(RATING_OUT / "publish_path.txt")
-publish(args.repo, {f"{rnd}/river/index.html": html}, "River", args.branch, not args.no_push)
-print(f"https://<user>.github.io/Moodwave/{rnd}/river/  (live a minute or two after the push)")
+publish(args.repo, {f"{rnd}/River/index.html": html}, "River", args.branch, not args.no_push)
+print(f"https://<user>.github.io/Moodwave/{rnd}/River/  (live a minute or two after the push)")

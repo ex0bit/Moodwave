@@ -1,7 +1,7 @@
 # Moodwave Rendering Specification (Renderer 1.0, draft)
 
 **Status:** draft, 29 Nov 2026. The **presentation layer** of the three-layer architecture (`continuous-vet-parametrics.md`, "Architecture"). It turns engine output (scores, states, snapshots) into visuals. Visual changes never change the analysis.
-**Source:** the archetype matrix and the River/Splash design from `Z - origins/docs/mood-encoding-specs.MD` (formerly `archive/legacy-3bit/`), translated from the old 3-bit model to the continuous v5.x engine.
+**Source:** the archetype matrix and the River/Splash design from the original design notes, translated from the old 3-bit model to the continuous v5.x engine.
 
 **Ground rules**
 - **The River is the analytical view;** it should be readable (time on one axis, honest gaps, labeled states).
@@ -41,7 +41,7 @@ Each archetype is one octant of the V-E-T cube, identified by the **signs** of t
 **Colour slide (5 Dec 2026).** The eight palette colours are the cube's **corners**, the extremes of their octants. A position in between gets a colour by the trilinear blend of parametrics Eq. 18–20, computed in OKLab: per axis p = clamp(1/2 + s/(2·η)). Deep inside an octant only its own corner counts; within η of a wall the corner across that wall blends in, so a colour is only ever touched by its own octant and its three direct neighbours. η is a presentation setting (prototype default 0.45, slider 0.15–0.9). In the River, each lane flows in up to eight **sub-streams**: the archetype's region split around the archetype's centre (above or below it on V, E and T). A sub-stream is as wide as its share of the lane's plays and coloured from the mean position of its plays, so the one facing the corner stays pure and the ones facing a neighbour tilt toward it. Order top to bottom changes one axis at a time (brighter half on top: cells 111, 110, 100, 101, 001, 000, 010, 011), so neighbouring bands look alike. No separator lines: each band's top carries a soft lightness crest (+0.07 OKLab L, fading down) that follows the band's curve; bands taper in and out at period borders. Usually 3–5 sub-streams carry visible weight. Hover lists a sub-stream's top albums. Epoch file: `cells` per lane per period (cell, plays, mean vector, top albums) and an album table.
 The **centre** has its own colour, a proper brown (`#6b4a2b`, prototype): music that hits neither valence, energy nor texture should look like it. Its weight is Π(1 − |s_i|/η), which is 1 at exactly 0/0/0 and 0 as soon as any one axis is η from zero, so the brown only appears near the very centre, never along a single wall.
 
-Archetype names and colors are presentation choices; the personas use the names (`moodwave-ai-personas.md` §5.2), so renaming one is a sheet change too.
+Archetype names and colors are presentation choices; the AI reviews use the names too, so renaming one touches them as well.
 
 ---
 
@@ -71,7 +71,7 @@ A single-frame thumbprint of a period: a year, or an era the user selects.
 - **Length:** scrobble volume of the epoch (log-scaled).
 - **Shape:** straight for steady epochs, increasingly bent for epochs with high supported RMS angular deviation (parametrics §4).
 - **Core / fringe / droplets:** dominant archetype color at the core, runner-up bleeding along the edges, and small detached droplets for brief minority archetypes and outlier tracks.
-- **Watermark** on the free tier.
+- **Watermark** (optional).
 
 Because the Splash is art, it may smooth and exaggerate for beauty. It must still never invent data: empty epochs are short stubs or gaps, not average-colored legs.
 
@@ -81,4 +81,4 @@ Because the Splash is art, it may smooth and exaggerate for beauty. It must stil
 
 - Which epoch length for the River by default (weekly vs. monthly), and how to zoom.
 - Color-blind safe palette variants.
-- Whether era labels from location periods (`TODO.md` §1) appear on the River.
+- Whether era labels from location periods appear on the River.

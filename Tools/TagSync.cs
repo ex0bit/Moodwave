@@ -26,7 +26,7 @@ public record TagSyncOptions
 
 /// <summary>
 /// Fetches Last.fm tags for the listener's artists, albums and tracks and stores them in TagStore.
-/// Order (docs/TODO.md, research 29 Nov 2026): artists first (fast, covers ~97% of plays), then the
+/// Order (research 29 Nov 2026): artists first (fast, covers ~97% of plays), then the
 /// albums carrying most plays (the real middle layer), then only frequently played tracks
 /// (track tags exist for ~5% of tracks). Every result is saved immediately, so a cancelled or
 /// interrupted run resumes where it stopped.
