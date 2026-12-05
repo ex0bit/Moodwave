@@ -32,6 +32,8 @@ Each archetype is one octant of the V-E-T cube, identified by the **signs** of t
 - **Melancholic Nostalgia and The Deep Void swapped octants** (names, examples and colors travel together): sad acoustic, folk and piano are tactile (− − −); a "void" is spacious and atmospheric (− − +). Dark ambient now sits with the Void. Slow doom and lo-fi (heavy, raw) moved to the tactile side.
 - **Industrial techno** moved from Aggressive Catharsis (T−) to Anxious Friction (T+); **ambient house** from Cozy Comfort (T−) to Dreamy Euphoria (T+).
 
+**INTERIM, remove before release: valence dead zone.** Plays with |V| < 0.05 count as neutral / ambivalent instead of bright or dark (`scripts/river/build_epochs.py --valence-deadzone`, recorded in the epoch file's meta). Reason: engine valence is unreliable until crowd ratings exist (parametrics §1.6). Once valence comes from the crowd, set it to 0 and delete the option.
+
 **Palette fixed 5 Dec 2026** (Jens, on the River prototype; background warm ochre `#efe2c4`). Colours are never blended: a period shows its top 2–3 archetypes as separate lanes (§2).
 
 Archetype names and colors are presentation choices; the personas use the names (`moodwave-ai-personas.md` §5.2), so renaming one is a sheet change too.

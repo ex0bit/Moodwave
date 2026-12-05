@@ -80,6 +80,8 @@ Goal: Jens places his most-played albums by ear with the A-B-C questions; the pl
 
 ## Before v1 / any paid release (gates)
 
+- **Remove the interim valence dead zone** in the River / Splash archetype assignment (`build_epochs.py --valence-deadzone`, rendering-spec §1) once valence comes from crowd ratings.
+
 - **STOP: never make this repo public.** The data (lexicon, lanes, anchors, parameters) is in its files and its history. Public release = a **new** repo with the code only, fresh history, after the split (`TODO.md`, "Protecting the scoring").
 
 - Data licensing (`TODO.md`): every shipped score from a source with commercial-use rights; legal

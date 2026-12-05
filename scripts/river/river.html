@@ -129,6 +129,7 @@ cv.addEventListener("mousemove", ev=>{
   const tot = Object.values(e.arch_n||{}).reduce((t,v)=>t+v,0);
   tip.innerHTML = `<b>${p.s.kind==="w" ? "Week of "+e.start : e.id}</b>${e.plays} plays${e.supported?"":" · too little data"}<br>`+
     n.slice(0,4).map(([k,v])=>`<i style="background:${ARCH[k][1]}"></i>${ARCH[k][0]} ${Math.round(100*v/tot)}%`).join("<br>")+
+    ((e.arch_n||{}).N ? `<br><span style="opacity:.6">neutral / ambivalent ${Math.round(100*e.arch_n.N/tot)}%</span>` : "")+
     (e.states? `<br>State: ${STATE[domState(e)]}` : "");
   tip.style.display="block"; tip.style.left=Math.min(ev.clientX+14, innerWidth-280)+"px"; tip.style.top=(ev.clientY+14)+"px";
 });

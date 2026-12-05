@@ -27,6 +27,9 @@ from norm_v1 import artist_key, normalize, track_key
 ap = argparse.ArgumentParser()
 ap.add_argument("--baseline", default="product_v0.6d_ov")
 ap.add_argument("--min-month", type=int, default=10, help="usable plays a month needs to count as supported")
+ap.add_argument("--valence-deadzone", type=float, default=0.05,
+                help="INTERIM, remove before release: plays with |V| below this count as neutral, not bright or dark "
+                     "(engine valence is unreliable until crowd ratings exist; rendering-spec §1)")
 ap.add_argument("--min-week", type=int, default=10, help="usable plays a week needs to count as supported")
 args = ap.parse_args()
 
@@ -77,8 +80,9 @@ ARCH = ["MN", "DV", "AC", "AF", "CC", "DE", "PA", "AT"]   # octants in (V,E,T) b
 
 
 def arch_of(s):
-    """The one archetype a play counts for: its octant by signs, or "N" (neutral) below the neutral cutoff (§6)."""
-    if norm3(s) < NEUTRAL_R:
+    """The one archetype a play counts for: its octant by signs, or "N" (neutral) below the neutral cutoff (§6) or,
+    interim, inside the valence dead zone."""
+    if norm3(s) < NEUTRAL_R or abs(s[0]) < args.valence_deadzone:
         return "N"
     return ARCH[(4 if s[0] >= 0 else 0) + (2 if s[1] >= 0 else 0) + (1 if s[2] >= 0 else 0)]
 
@@ -247,7 +251,7 @@ for mo in month_out:
 out = OUTPUT / "river" / f"epochs_{args.baseline}.json"
 out.parent.mkdir(parents=True, exist_ok=True)
 meta = {"baseline": args.baseline, "built": datetime.now(timezone.utc).isoformat(timespec="minutes"), "plays": len(plays),
-        "unmatched_plays": missing, "min_month": args.min_month, "min_week": args.min_week,
+        "unmatched_plays": missing, "valence_deadzone_interim": args.valence_deadzone, "min_month": args.min_month, "min_week": args.min_week,
         "archetypes": ARCH, "engine": "parametrics v5.6 §3-§7 (Python replay)"}
 out.write_text(json.dumps({"meta": meta, "months": month_out, "weeks": week_out}, separators=(",", ":")), encoding="utf-8")
 page = OUTPUT / "river" / "river.html"
