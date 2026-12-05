@@ -16,14 +16,14 @@ Each archetype is one octant of the V-E-T cube, identified by the **signs** of t
 
 | Signs [V,E,T] | Archetype | Typical sound | Color |
 |:---:|---|---|---|
-| − − − | Melancholic Nostalgia | indie folk, sad acoustic, bittersweet piano, depressive lo-fi, slow doom | ocean blue / slate |
-| − − + | The Deep Void | dark ambient, drone, slowcore, melancholic post-rock, sad trip-hop | charcoal grey |
-| − + − | Aggressive Catharsis | punk, metal, hardcore, grunge | crimson |
-| − + + | Anxious Friction | breakcore, industrial techno, dark club, math rock, glitch | neon green |
-| + − − | Cozy Comfort / Serenity | warm jazz, soft acoustic, bossa nova, mellow soul | golden amber |
-| + − + | Dreamy Euphoria | dream pop, shoegaze, ambient house, chillwave, liquid drum & bass | pastel violet / rose |
-| + + − | Pure Adrenaline | pop-punk, ska, rock 'n' roll, garage rock, brass & funk, uplifting indie rock | neon orange |
-| + + + | Anthemic Triumph | festival EDM, eurodance, hyperpop, synthwave, epic orchestral | deep indigo |
+| − − − | Melancholic Nostalgia | indie folk, sad acoustic, bittersweet piano, depressive lo-fi, slow doom | royal ink blue `#23409e` |
+| − − + | The Deep Void | dark ambient, drone, slowcore, melancholic post-rock, sad trip-hop | dark charcoal `#4b4f59` |
+| − + − | Aggressive Catharsis | punk, metal, hardcore, grunge | screaming red `#ff1820` |
+| − + + | Anxious Friction | breakcore, industrial techno, dark club, math rock, glitch | neon green `#39e05a` |
+| + − − | Cozy Comfort / Serenity | warm jazz, soft acoustic, bossa nova, mellow soul | gold `#eab63a` |
+| + − + | Dreamy Euphoria | dream pop, shoegaze, ambient house, chillwave, liquid drum & bass | saturated violet `#c785ea` |
+| + + − | Pure Adrenaline | pop-punk, ska, rock 'n' roll, garage rock, brass & funk, uplifting indie rock | punchy orange `#f8741f` |
+| + + + | Anthemic Triumph | festival EDM, eurodance, hyperpop, synthwave, epic orchestral | bright indigo `#7a76ea` |
 
 **Texture rule for examples (and for the lexicon):** T− = **tactile** (you can hear hands, strings, skins, amps, breath, a room: acoustic, organic, dry, raw, close, and also loud and distorted); T+ = **ethereal** (the sound floats, glides and blurs: electronic, synthetic, spacious, dreamlike or orchestral wash). Electronic production counts as T+ even when it's dense and punchy (EDM, industrial techno); played instruments count as T− whether they're soft (folk, piano) or brutal (distorted guitar, punk). Where the two ideas conflict, production (acoustic vs. electronic) wins for v1; whether "spaciousness" should become its own signal is a question for the lexicon check (parametrics §9.1).
 
@@ -31,6 +31,8 @@ Each archetype is one octant of the V-E-T cube, identified by the **signs** of t
 - **EDM, eurodance and hyperpop** moved from Pure Adrenaline (T−) to Anthemic Triumph (T+). Pure Adrenaline now holds the tactile high-energy sounds (pop-punk, ska, rock 'n' roll, brass & funk, uplifting indie rock, the latter moved from Anthemic Triumph).
 - **Melancholic Nostalgia and The Deep Void swapped octants** (names, examples and colors travel together): sad acoustic, folk and piano are tactile (− − −); a "void" is spacious and atmospheric (− − +). Dark ambient now sits with the Void. Slow doom and lo-fi (heavy, raw) moved to the tactile side.
 - **Industrial techno** moved from Aggressive Catharsis (T−) to Anxious Friction (T+); **ambient house** from Cozy Comfort (T−) to Dreamy Euphoria (T+).
+
+**Palette fixed 5 Dec 2026** (Jens, on the River prototype; background warm ochre `#efe2c4`). Colours are never blended: a period shows its top 2–3 archetypes as separate lanes (§2).
 
 Archetype names and colors are presentation choices; the personas use the names (`moodwave-ai-personas.md` §5.2), so renaming one is a sheet change too.
 

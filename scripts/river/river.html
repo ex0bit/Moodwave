@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Moodwave River</title>
+<style>
+:root{--bg:#efe2c4;--panel:#f8efdb;--ink:#2b241a;--mute:#7a6c55;--line:#dccaa3;--acc:#2b241a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:16px 16px 6px}
+h1{font-size:18px;margin:0;font-weight:650;letter-spacing:.2px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;background:var(--panel)}
+.seg button{border:0;background:transparent;color:var(--ink);padding:6px 14px;font:inherit;font-size:14px;cursor:pointer}
+.seg button.on{background:var(--acc);color:var(--bg)}
+.stat{color:var(--mute);font-size:13px}
+#wrap{overflow-x:auto;overflow-y:hidden;padding:0 16px 4px}
+canvas{display:block}
+#tip{position:fixed;pointer-events:none;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:13px;display:none;max-width:260px;box-shadow:0 6px 24px rgba(60,40,10,.18)}
+#tip b{display:block;margin-bottom:2px}
+#tip i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;padding:6px 16px 14px;color:var(--mute);font-size:13px}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.note{padding:0 16px 20px;color:var(--mute);font-size:13px;max-width:900px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Moodwave · River</h1>
+  <div class="seg" id="gran"><button data-g="m" class="on">Monthly</button><button data-g="w">Weekly</button></div>
+  <span class="stat" id="stat"></span>
+</header>
+<div id="wrap"><canvas id="c"></canvas></div>
+<div class="legend" id="legend"></div>
+<p class="note">Each period shows its two or three strongest archetypes as lanes, each lane as wide as its share of the plays. Bright archetypes run above the centre, dark ones below, and the whole river rises in brighter periods and sinks in darker ones. Faded stretches have too little data. Weekly only splits months whose every week has enough data; the others stay monthly.</p>
+<div id="tip"></div>
+<script>
+const DATA = /*__DATA__*/null;
+// fixed lane order, top to bottom: bright and intense outermost above, dark and intense outermost below
+const LANES = ["AT","PA","DE","CC","MN","DV","AC","AF"];
+const ARCH = {AT:["Anthemic Triumph","#7a76ea"], PA:["Pure Adrenaline","#f8741f"], DE:["Dreamy Euphoria","#c785ea"], CC:["Cozy Comfort","#eab63a"],
+              MN:["Melancholic Nostalgia","#23409e"], DV:["The Deep Void","#4b4f59"], AC:["Aggressive Catharsis","#ff1820"], AF:["Anxious Friction","#39e05a"]};
+const STATE = {fluid:"moving", rigidity:"stuck", fractionation:"scattered", neutral:"not enough data"};
+const MONTH_W = 18, H = 380, MID = H/2, MAXW = 150, LIFT = 110, MIN_SHARE = 0.10, MAX_LANES = 3;
+const cv = document.getElementById("c"), ctx = cv.getContext("2d"), tip = document.getElementById("tip");
+let gran = "m", segs = [], pts = [];
+const maxPlays = {m: Math.max(...DATA.months.map(e=>e.plays)), w: Math.max(...DATA.weeks.map(e=>e.plays))};
+const domState = e => Object.entries(e.states||{}).sort((a,b)=>b[1]-a[1])[0]?.[0] || "neutral";
+
+function lanesOf(e){                       // top archetypes by plays, renormalized among the shown ones
+  const n = Object.entries(e.arch_n||{}).filter(([k])=>k!=="N"), tot = n.reduce((t,[,v])=>t+v,0);
+  if(!tot) return {};
+  const top = n.sort((a,b)=>b[1]-a[1]).slice(0,MAX_LANES).filter(([,v])=>v/tot>=MIN_SHARE);
+  const sh = top.reduce((t,[,v])=>t+v,0), out = {};
+  for(const [k,v] of top) out[k] = v/sh;
+  return out;
+}
+function build(){
+  segs = []; let x = 0;
+  const weeksBy = {}; for(const w of DATA.weeks) (weeksBy[w.month] ||= []).push(w);
+  for(const m of DATA.months){
+    if(gran==="w" && m.weekly_ok && weeksBy[m.id]){
+      const ws = weeksBy[m.id], ww = MONTH_W/ws.length;
+      for(const w of ws){ segs.push({e:w, kind:"w", x0:x, x1:x+ww}); x+=ww; }
+    } else { segs.push({e:m, kind:"m", x0:x, x1:x+MONTH_W}); x+=MONTH_W; }
+  }
+  // per epoch: total width, centre (valence lift, lightly smoothed), lane edges in fixed order
+  const raw = segs.map(s=>({w: s.e.plays ? 3 + (MAXW-3)*Math.sqrt(s.e.plays/maxPlays[s.kind]) : 0,
+                            v: s.e.supported && s.e.mean ? s.e.mean[0] : null}));
+  pts = segs.map((s,i)=>{
+    let sv=0, n=0; for(let j=i-1;j<=i+1;j++){ const r=raw[j]; if(r && r.v!=null){ sv+=r.v; n++; } }
+    const y = MID - (n ? LIFT*sv/n : 0), lanes = lanesOf(s.e), edges = {};
+    let top = y - raw[i].w/2;
+    for(const k of LANES){ const h = (lanes[k]||0)*raw[i].w; edges[k] = [top, top+h]; top += h; }
+    return {x:(s.x0+s.x1)/2, y, w:raw[i].w, lanes, edges, s};
+  });
+  return x;
+}
+function seg(xa, xb, xc, ya, yb, yc){          // quadratic piece through the midpoints, controlled by the epoch point
+  return [xa, ya, xb, yb, xc, yc];
+}
+function draw(){
+  const total = build(), dpr = window.devicePixelRatio||1;
+  cv.width = (total+40)*dpr; cv.height = (H+30)*dpr; cv.style.width = (total+40)+"px"; cv.style.height = (H+30)+"px";
+  ctx.setTransform(dpr,0,0,dpr,20,0); ctx.clearRect(-20,0,total+40,H+30);
+  const css = getComputedStyle(document.body);
+  ctx.font = "11px -apple-system,Segoe UI,sans-serif";
+  let lastYear = null;
+  for(const p of pts){ const y=(p.s.e.id||"").slice(0,4); if(y!==lastYear){ lastYear=y;
+      ctx.strokeStyle=css.getPropertyValue("--line"); ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(p.s.x0,8); ctx.lineTo(p.s.x0,H); ctx.stroke();
+      ctx.fillStyle=css.getPropertyValue("--mute"); ctx.fillText(y, p.s.x0+3, H+18); } }
+  ctx.strokeStyle=css.getPropertyValue("--line"); ctx.setLineDash([3,4]); ctx.beginPath(); ctx.moveTo(0,MID); ctx.lineTo(total,MID); ctx.stroke(); ctx.setLineDash([]);
+  for(let i=0;i<pts.length;i++){
+    const a = pts[i-1]||pts[i], b = pts[i], c = pts[i+1]||pts[i];
+    const xa = (a.x+b.x)/2 - 0.6, xc = (b.x+c.x)/2 + 0.6;
+    if(!b.s.e.plays){                      // no listening at all: a dotted thread, never a guessed colour
+      ctx.setLineDash([2,3]); ctx.strokeStyle="rgba(120,100,70,.55)"; ctx.lineWidth=1;
+      ctx.beginPath(); ctx.moveTo(xa,(a.y+b.y)/2); ctx.lineTo(xc,(b.y+c.y)/2); ctx.stroke(); ctx.setLineDash([]); continue;
+    }
+    const faded = !b.s.e.supported;
+    ctx.globalAlpha = faded ? 0.28 : 1;
+    for(const k of LANES){
+      const [at,ab]=a.edges[k], [bt,bb]=b.edges[k], [ct,cb]=c.edges[k];
+      if(bb-bt<=0.01 && ab-at<=0.01 && cb-ct<=0.01) continue;
+      ctx.beginPath();
+      ctx.moveTo(xa,(at+bt)/2); ctx.quadraticCurveTo(b.x,bt,xc,(bt+ct)/2);
+      ctx.lineTo(xc,(bb+cb)/2); ctx.quadraticCurveTo(b.x,bb,xa,(ab+bb)/2); ctx.closePath();
+      ctx.fillStyle = ARCH[k][1]; ctx.fill();
+    }
+    // scattered: thin breaks between the lanes, the river braids
+    if(!faded && domState(b.s.e)==="fractionation"){
+      ctx.strokeStyle = css.getPropertyValue("--bg"); ctx.lineWidth = 1.6;
+      for(const k of LANES){ const [bt]=b.edges[k], [at]=a.edges[k], [ct]=c.edges[k];
+        if(b.lanes[k] && bt > b.y-b.w/2+0.5){ ctx.beginPath(); ctx.moveTo(xa+2,(at+bt)/2); ctx.quadraticCurveTo(b.x,bt,xc-2,(bt+ct)/2); ctx.stroke(); } }
+    }
+    ctx.globalAlpha = 1;
+  }
+  const weeks = segs.filter(s=>s.kind==="w").length;
+  document.getElementById("stat").textContent = gran==="w"
+    ? `${weeks} weeks in ${DATA.months.filter(m=>m.weekly_ok).length} months, the rest monthly`
+    : `${segs.length} months · ${DATA.months.filter(m=>m.supported).length} with enough data · ${DATA.meta.plays.toLocaleString()} plays`;
+}
+cv.addEventListener("mousemove", ev=>{
+  const r = cv.getBoundingClientRect(), x = ev.clientX - r.left - 20;
+  const p = pts.find(p=>x>=p.s.x0 && x<p.s.x1);
+  if(!p){ tip.style.display="none"; return; }
+  const e = p.s.e, n = Object.entries(e.arch_n||{}).filter(([k])=>k!=="N").sort((a,b)=>b[1]-a[1]);
+  const tot = Object.values(e.arch_n||{}).reduce((t,v)=>t+v,0);
+  tip.innerHTML = `<b>${p.s.kind==="w" ? "Week of "+e.start : e.id}</b>${e.plays} plays${e.supported?"":" · too little data"}<br>`+
+    n.slice(0,4).map(([k,v])=>`<i style="background:${ARCH[k][1]}"></i>${ARCH[k][0]} ${Math.round(100*v/tot)}%`).join("<br>")+
+    (e.states? `<br>State: ${STATE[domState(e)]}` : "");
+  tip.style.display="block"; tip.style.left=Math.min(ev.clientX+14, innerWidth-280)+"px"; tip.style.top=(ev.clientY+14)+"px";
+});
+cv.addEventListener("mouseleave", ()=>tip.style.display="none");
+document.getElementById("gran").onclick = e=>{ const g=e.target.dataset?.g; if(!g||g===gran) return; gran=g;
+  document.querySelectorAll("#gran button").forEach(b=>b.classList.toggle("on", b.dataset.g===g)); draw(); };
+document.getElementById("legend").innerHTML = LANES.map(k=>`<span><i style="background:${ARCH[k][1]}"></i>${ARCH[k][0]}</span>`).join("");
+draw();
+document.getElementById("wrap").scrollLeft = 1e9;
+</script>
+</body>
+</html>

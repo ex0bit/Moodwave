@@ -71,6 +71,9 @@ Goal: Jens places his most-played albums by ear with the A-B-C questions; the pl
 
 ## v0.8–v0.9: app on real data
 
+- [x] Epoch layer (Python reference, `scripts/river/build_epochs.py`, 5 Dec 2026): full replay through the engine (parametrics §3–§7: decaying centroids, angles with the same-entity rule, evidence gates, state machine), snapshots per month and ISO week; a month splits into weeks only if every one of its weeks has enough data. First reading: 92 % of usable plays "fluid", rigidity almost never: the state thresholds need tuning (and the movement reframe).
+- [x] River prototype (`scripts/river/river.html` → `Output/river/river.html`): monthly / weekly toggle with the fallback above; top 2–3 archetypes per period as lanes in a fixed order (bright above, dark below), the river rising and sinking with valence, braids for scattered periods, faded = too little data; ochre background, reworked palette.
+
 - River and Splash on the product chain, local-first.
 - Personal track corrections (parametrics §2.3).
 - Snapshot pipeline and registry build from the CC0 dumps.
