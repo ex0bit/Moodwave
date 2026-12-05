@@ -1,6 +1,6 @@
 # Moodwave
 
-An open-source, local-first listening-history analyzer and visualizer. Moodwave reads your whole listening history, places every album and artist on three mood axes (**valence**, **energy**, **texture**) and draws your decades of listening as a timeline (**The River**) and as radial art (**The Splash**).
+A local-first listening-history analyzer and visualizer. Moodwave reads your whole listening history, places every album and artist on three mood axes (**valence**, **energy**, **texture**) and draws your decades of listening as a timeline (**The River**) and as radial art (**The Splash**).
 
 > **Scope & Safety Boundary:** Moodwave analyzes patterns in tagged music metadata. It does not diagnose, treat, or measure mental health or clinical states.
 
@@ -57,3 +57,7 @@ The C# build copies the lexicon from `../Moodwave-data/lexicon` (override: `dotn
 | **v0.6** | The product chain stands on its own: Discogs only, measured against your anchors; album exceptions (V, E, T); energy lanes v3; MusicBrainz-ID matching tested; C# identical to Python; registry design |
 | v1 | First release: app (River, Splash), registry and middle layer, crowd rating |
 | v2 | Streaming-service push, direct crowd scores |
+
+## Copyright
+
+Copyright © 2026 Jens Kerger. All rights reserved: the code is published for viewing only, see `LICENSE`. An open-source licence is planned.
