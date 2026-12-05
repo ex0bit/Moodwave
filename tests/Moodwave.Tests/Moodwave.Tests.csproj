@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <IsPackable>false</IsPackable>
+        <IsTestProject>true</IsTestProject>
+        <!-- private lexicon repo next to Moodwave (split 5 Dec 2026); override with -p:MoodwaveData=... -->
+        <MoodwaveData Condition="'$(MoodwaveData)' == ''">$(MSBuildProjectDirectory)/../../../Moodwave-data</MoodwaveData>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
+        <PackageReference Include="xunit" Version="2.9.2" />
+        <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\..\Moodwave.csproj" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <!-- Shared, language-neutral test vectors (spec: docs/cloud-middle-layer.md §5.5) -->
+        <None Include="..\..\data\normalization\norm_v1_vectors.json" Link="norm_v1_vectors.json">
+            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+        </None>
+        <!-- The real lexicon, for the scorer's golden tests (ScoringTests) -->
+        <None Include="$(MoodwaveData)/lexicon/*.csv" Link="lexicon\%(Filename)%(Extension)">
+            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+        </None>
+    </ItemGroup>
+
+</Project>

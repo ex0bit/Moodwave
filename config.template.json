@@ -1,0 +1,20 @@
+{
+  "ListenBrainz": {
+    "User": "YOUR_LISTENBRAINZ_USERNAME",
+    "Token": ""
+  },
+  "Last.fm": {
+    "User": "YOUR_LASTFM_USERNAME",
+    "ApiKey": "",
+    "ApiSecret": "",
+    "BaseUrl": "https://ws.audioscrobbler.com/2.0/",
+    "SessionKey": ""
+  },
+  "Spotify": {
+    "ClientId": "",
+    "ClientSecret": "",
+    "RefreshToken": "",
+    "RedirectUri": "http://127.0.0.1:8888/callback",
+    "Timezone": "Europe/Berlin"
+  }
+}

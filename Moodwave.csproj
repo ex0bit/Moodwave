@@ -1,0 +1,35 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <TargetFramework>net10.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <!-- Other projects and data folders live inside this folder; don't scan them at all
+             (tests/ is its own project, research/ is Python, Output/ holds ~14 GB of data). -->
+        <DefaultItemExcludes>$(DefaultItemExcludes);tests/**;research/**;Output/**;docs/**;Z - origins/**</DefaultItemExcludes>
+    </PropertyGroup>
+
+    <ItemGroup>
+      <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.15" />
+    </ItemGroup>
+
+
+    <!-- The lexicon and lane tables live in the private Moodwave-data repo next to this one (split 5 Dec 2026).
+         Override with: dotnet build -p:MoodwaveData=/path/to/Moodwave-data -->
+    <PropertyGroup>
+      <MoodwaveData Condition="'$(MoodwaveData)' == ''">$(MSBuildProjectDirectory)/../Moodwave-data</MoodwaveData>
+    </PropertyGroup>
+
+    <ItemGroup>
+      <!-- Copied to bin/.../data/lexicon/, where the scorer reads it at runtime. -->
+      <None Include="$(MoodwaveData)/lexicon/**" Link="data/lexicon/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+
+    <ItemGroup>
+      <None Update="config.json">
+        <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+      </None>
+    </ItemGroup>
+
+</Project>

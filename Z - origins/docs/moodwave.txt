@@ -1,0 +1,26 @@
+# Project: Moodwave
+
+### What It Is
+**Moodwave** is an open-source, interactive web applet that maps a user's multi-decade life story through the emotional architecture of their listening history, transforming passive music data into a dynamic "emotional weather map."
+
+---
+
+### The Core Problem It Solves
+Mainstream streaming algorithms suffer from **"algorithmic fatigue."** If a user slides into a depressive slump and starts listening to heavy, melancholic music, mainstream platforms lock them into a feedback loop, amplifying the sadness. Moodwave uses a user's *entire historical data footprint* to understand their true sonic DNA and offer an intentional way out.
+
+---
+
+### How It Works
+
+* **The Extraction:** The applet securely pulls a user's lifetime scrobbles and timestamps via the **Last.fm API**.
+* **The Emotional Index:** Instead of relying on corporate, closed audio APIs, Moodwave looks at millions of **crowdsourced, human-submitted text tags** (e.g., *"melancholic," "energetic," "dark alternative," "summer pop"*) to calculate an autonomous, psychological rating system for Valence (emotional positivity) and Energy (kinetic intensity).
+* **The Landscape:** It plots a fluid, year-by-year rolling average wave diagram across the decades. Users can visually track their life's major milestones, intense party eras, quiet drop-offs, and emotional recoveries.
+
+---
+
+### Key Features & Monetization
+
+* **The Free Tier (Virality Hook):** Full access to the interactive timeline, the macro mood diagram, and historical data scrolling. Perfectly optimized for sharing on Discord and Reddit.
+* **The "Psychoanalysis Report" (Premium Unlock):** A witty, candid, and slightly roasting AI-driven psychological evaluation that analyzes specific data peaks and troughs to diagnose the user's past emotional eras.
+* **The "Custom Therapy Playlist" (The Killer Feature):** A one-click emergency escape hatch. When the algorithm detects a real-time depressive slide, it doesn't feed the slump. Instead, it reverse-engineers the user's history, mining past high-energy peaks to inject a hyper-personalized, historically proven playlist of the user's *own* nostalgic adrenaline to disrupt the mood.
+* **Physical Manifestation:** A print-on-demand integration allowing users to order minimalist, high-quality vector poster prints of their custom lifetime "Sonic Architecture."

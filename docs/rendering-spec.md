@@ -1,0 +1,75 @@
+# Moodwave Rendering Specification (Renderer 1.0, draft)
+
+**Status:** draft, 29 Nov 2026. The **presentation layer** of the three-layer architecture (`continuous-vet-parametrics.md`, "Architecture"). It turns engine output (scores, states, snapshots) into visuals. Visual changes never change the analysis.
+**Source:** the archetype matrix and the River/Splash design from `Z - origins/docs/mood-encoding-specs.MD` (formerly `archive/legacy-3bit/`), translated from the old 3-bit model to the continuous v5.x engine.
+
+**Ground rules**
+- **The River is the analytical view;** it should be readable (time on one axis, honest gaps, labeled states).
+- **The Splash is art:** an abstract, shareable thumbprint of a period. It is not meant for reading exact values; radial shapes are notoriously hard to judge quantitatively.
+- Visual mappings below are **design hypotheses** to test with users.
+
+---
+
+## 1. The eight archetypes
+
+Each archetype is one octant of the V-E-T cube, identified by the **signs** of the raw scores (`−` = negative half, `+` = positive half). Colors blend smoothly across octant borders and tracks below the neutral cutoff render gray (parametrics §6).
+
+| Signs [V,E,T] | Archetype | Typical sound | Color |
+|:---:|---|---|---|
+| − − − | Melancholic Nostalgia | indie folk, sad acoustic, bittersweet piano, depressive lo-fi, slow doom | ocean blue / slate |
+| − − + | The Deep Void | dark ambient, drone, slowcore, melancholic post-rock, sad trip-hop | charcoal grey |
+| − + − | Aggressive Catharsis | punk, metal, hardcore, grunge | crimson |
+| − + + | Anxious Friction | breakcore, industrial techno, dark club, math rock, glitch | neon green |
+| + − − | Cozy Comfort / Serenity | warm jazz, soft acoustic, bossa nova, mellow soul | golden amber |
+| + − + | Dreamy Euphoria | dream pop, shoegaze, ambient house, chillwave, liquid drum & bass | pastel violet / rose |
+| + + − | Pure Adrenaline | pop-punk, ska, rock 'n' roll, garage rock, brass & funk, uplifting indie rock | neon orange |
+| + + + | Anthemic Triumph | festival EDM, eurodance, hyperpop, synthwave, epic orchestral | deep indigo |
+
+**Texture rule for examples (and for the lexicon):** T− = **tactile** (you can hear hands, strings, skins, amps, breath, a room: acoustic, organic, dry, raw, close, and also loud and distorted); T+ = **ethereal** (the sound floats, glides and blurs: electronic, synthetic, spacious, dreamlike or orchestral wash). Electronic production counts as T+ even when it's dense and punchy (EDM, industrial techno); played instruments count as T− whether they're soft (folk, piano) or brutal (distorted guitar, punk). Where the two ideas conflict, production (acoustic vs. electronic) wins for v1; whether "spaciousness" should become its own signal is a question for the lexicon check (parametrics §9.1).
+
+**Fixed 29 Nov 2026.** The legacy table had been written mood-first: names and example genres fit valence and energy but were never checked against the texture definition. Corrections:
+- **EDM, eurodance and hyperpop** moved from Pure Adrenaline (T−) to Anthemic Triumph (T+). Pure Adrenaline now holds the tactile high-energy sounds (pop-punk, ska, rock 'n' roll, brass & funk, uplifting indie rock, the latter moved from Anthemic Triumph).
+- **Melancholic Nostalgia and The Deep Void swapped octants** (names, examples and colors travel together): sad acoustic, folk and piano are tactile (− − −); a "void" is spacious and atmospheric (− − +). Dark ambient now sits with the Void. Slow doom and lo-fi (heavy, raw) moved to the tactile side.
+- **Industrial techno** moved from Aggressive Catharsis (T−) to Anxious Friction (T+); **ambient house** from Cozy Comfort (T−) to Dreamy Euphoria (T+).
+
+Archetype names and colors are presentation choices; the personas use the names (`moodwave-ai-personas.md` §5.2), so renaming one is a sheet change too.
+
+---
+
+## 2. The River (continuous view, analytical)
+
+A continuous ribbon of listening history moving through time.
+
+| Visual property | Engine source (v5.x) |
+|---|---|
+| **Time axis** | snapshot epochs (weekly or monthly), in order; quiet epochs stay visible as gaps |
+| **Width** | scrobble volume per epoch |
+| **Color** | mean direction of the epoch, via the archetype blend (parametrics §6) |
+| **Stripes** | runner-up archetypes as side stripes, width scaled by their share of plays |
+| **Lateral sway** | the state machine (parametrics §5): *Fluid* = natural, rhythmic sway; *Rigidity* = a straight, unmoving line; *Fractionation* = the ribbon splits into separate streams |
+| **Gaps** | empty or low-evidence epochs drawn as explicit gaps (dotted or faded), never interpolated as if observed (parametrics §7) |
+| **Recalibrating** | after a long listening break, the first epoch is marked "recalibrating baseline" instead of showing a state (parametrics §4) |
+
+Labels name states plainly ("steady", "exploring", "scattered"), never in clinical terms.
+
+---
+
+## 3. The Splash (shareable art)
+
+A single-frame thumbprint of a period: a year, or an era the user selects.
+
+- **Legs:** one leg per epoch (monthly at 2× depth; weekly at 4×; daily at 8×), radiating from the center clockwise like a clock (12 o'clock = January for a year view).
+- **Length:** scrobble volume of the epoch (log-scaled).
+- **Shape:** straight for steady epochs, increasingly bent for epochs with high supported RMS angular deviation (parametrics §4).
+- **Core / fringe / droplets:** dominant archetype color at the core, runner-up bleeding along the edges, and small detached droplets for brief minority archetypes and outlier tracks.
+- **Watermark** on the free tier.
+
+Because the Splash is art, it may smooth and exaggerate for beauty. It must still never invent data: empty epochs are short stubs or gaps, not average-colored legs.
+
+---
+
+## 4. Open questions
+
+- Which epoch length for the River by default (weekly vs. monthly), and how to zoom.
+- Color-blind safe palette variants.
+- Whether era labels from location periods (`TODO.md` §1) appear on the River.

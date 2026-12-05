@@ -1,0 +1,13 @@
+__pycache__/
+bin/
+obj/
+Output/
+.DS_Store
+config.json
+tree.txt
+
+
+# local secrets
+.env
+*.env
+research/brainz/
