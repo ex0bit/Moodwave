@@ -48,10 +48,10 @@ Two repos, side by side in the same parent folder:
 
 | Repo | Visibility | Holds |
 |---|---|---|
-| `Moodwave` (this one) | public-safe files (see the STOP note above for the history) | C# app and scorer, tests, `data/normalization`, product and architecture docs. `Output/` (git-ignored) holds personal data: scrobbles, baselines, rating answers. |
-| `Moodwave-data` | private, always | `lexicon/` (lexicon, Discogs values, energy lanes, album exceptions), `research/` (the Python builder pipeline and proposals), `docs/` (the parametrics spec). |
+| `Moodwave` (this one) | public-safe files (see the STOP note above for the history) | C# app and scorer, tests, `data/normalization`, `scripts/` (rating page, Norm v1 in Python), product and architecture docs. `Output/` (git-ignored) holds personal data: scrobbles, baselines, the built rating page. |
+| `Moodwave-data` | private, always | `lexicon/` (lexicon, Discogs values, energy lanes, album exceptions), `research/` (the Python builder pipeline and proposals), `ratings/` (your placements and answers), `docs/` (the parametrics spec). |
 
-The C# build copies the lexicon from `../Moodwave-data/lexicon` (override: `dotnet build -p:MoodwaveData=...`); the Python scripts find the code repo as the sibling `Moodwave` (override: `MOODWAVE_CODE`). Without Moodwave-data the app builds, but the scorer and its golden tests have no lexicon.
+The C# build copies the lexicon from `../Moodwave-data/lexicon` (override: `dotnet build -p:MoodwaveData=...`); the Python pipeline finds the code repo as the sibling `Moodwave` (override: `MOODWAVE_CODE`), and `scripts/` finds Moodwave-data the same way (override: `MOODWAVE_DATA`). Without Moodwave-data the app builds, but the scorer and its golden tests have no lexicon.
 
 ## Current Status & Where to Look Next
 

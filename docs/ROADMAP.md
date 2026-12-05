@@ -62,7 +62,7 @@ Python and C#, and measured, so we know exactly what crowd ratings have to fix.
 
 Goal: Jens places his most-played albums by ear with the A-B-C questions; the placements become references, exceptions and the first benchmarks, and the recipe is refitted on them.
 
-- [x] Local rating page (`research/scripts/crowd/build_rating_page.py` → `Output/rating/rating_page.html`, git-ignored): questions per `crowd-rating.md` §3.2 (shift, spacing, edges, references from your own library, option D), V / E / T tabs, answers in the browser until exported; `import_answers.py` → `Output/rating/placements.csv`.
+- [x] Rating page (`scripts/rating/`, public: `build_rating_page.py` → `Output/rating/rating_page.html`, `publish_rating.py` → GitHub Pages at an unlisted path, `serve_rating.py` for a tunnel, `import_answers.py` → `Moodwave-data/ratings/`): questions per `crowd-rating.md` §3.2 (shift, spacing, edges, references from your own library, option D), V / E / T tabs, answers in the browser until exported, Import to continue on another device.
 - [ ] **Valence:** place the most-played albums without an ear value (816 albums with ≥ 20 plays); every placement becomes a reference for the next question.
 - [ ] Review the placements: consistent ones → exceptions table (V) and benchmarks; check the wording and the question flow (`crowd-rating.md` §3.4).
 - [ ] Energy and texture: place the albums where the engine and the anchors disagree most.

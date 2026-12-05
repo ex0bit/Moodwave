@@ -184,7 +184,7 @@ crowd_scores (
 
 | Version | Step |
 |---|---|
-| **v0.x** (now) | Prototype with one rater (Jens), built 4 Dec 2026: `research/scripts/crowd/build_rating_page.py` (local page, references from the anchors, exceptions and earlier placements): a rating page in the placement format, seeded with the energy-lane anchors (their `=values` become provisional benchmarks), first used for the open texture question (tags vs Discogs). Tests the wording and the three rounds. |
+| **v0.x** (now) | Prototype with one rater (Jens), built 4 Dec 2026: `scripts/rating/` (page built locally, references from the anchors, exceptions and earlier placements; published on GitHub Pages): a rating page in the placement format, seeded with the energy-lane anchors (their `=values` become provisional benchmarks), first used for the open texture question (tags vs Discogs). Tests the wording and the three rounds. |
 | **v1** | In-app rating for E, V, T; middle-layer collection and aggregation; benchmarks in the registry snapshot; used as anchors, for lexicon tuning and as the evaluation set. |
 | v2 | Direct crowd scores in the registry (§5.4); artist and track level; trusted-rater tiers. |
 
