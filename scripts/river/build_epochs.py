@@ -21,7 +21,7 @@ import argparse, bisect, csv, json, math, re, sqlite3, sys, pathlib
 from collections import Counter, defaultdict
 from datetime import datetime, timezone, timedelta
 sys.path[:0] = [str(p) for p in pathlib.Path(__file__).resolve().parents[1].iterdir() if p.is_dir()]  # scripts/*
-from moodwave_paths import BASELINES, OUTPUT, SCROBBLES_DB
+from moodwave_paths import BASELINES, LEXICON, OUTPUT, SCROBBLES_DB
 from norm_v1 import artist_key, normalize, track_key
 
 ap = argparse.ArgumentParser()
@@ -79,11 +79,22 @@ def angle(a, b):
 ARCH = ["MN", "DV", "AC", "AF", "CC", "DE", "PA", "AT"]   # octants in (V,E,T) bit order 000..111 (rendering-spec §1)
 
 
+# archetype centres (Moodwave-data/lexicon/archetype_centers.csv, from each archetype's example genres): a play
+# belongs to the nearest centre, so borders sit halfway between real centres instead of at zero on every axis
+CENTERS = {}
+_cf = LEXICON / "archetype_centers.csv"
+if _cf.exists():
+    for _r in csv.DictReader(open(_cf, encoding="utf-8")):
+        CENTERS[_r["archetype"]] = (float(_r["v"]), float(_r["e"]), float(_r["t"]))
+
+
 def arch_of(s):
-    """The one archetype a play counts for: its octant by signs, or "N" (neutral) below the neutral cutoff (§6) or,
-    interim, inside the valence dead zone."""
+    """The one archetype a play counts for: the nearest archetype centre (octant by signs if there are no centres),
+    or "N" (neutral) below the neutral cutoff (§6) or, interim, inside the valence dead zone."""
     if norm3(s) < NEUTRAL_R or abs(s[0]) < args.valence_deadzone:
         return "N"
+    if CENTERS:
+        return min(CENTERS, key=lambda k: sum((s[i] - CENTERS[k][i]) ** 2 for i in range(3)))
     return ARCH[(4 if s[0] >= 0 else 0) + (2 if s[1] >= 0 else 0) + (1 if s[2] >= 0 else 0)]
 
 
@@ -251,7 +262,8 @@ for mo in month_out:
 out = OUTPUT / "river" / f"epochs_{args.baseline}.json"
 out.parent.mkdir(parents=True, exist_ok=True)
 meta = {"baseline": args.baseline, "built": datetime.now(timezone.utc).isoformat(timespec="minutes"), "plays": len(plays),
-        "unmatched_plays": missing, "valence_deadzone_interim": args.valence_deadzone, "min_month": args.min_month, "min_week": args.min_week,
+        "unmatched_plays": missing, "valence_deadzone_interim": args.valence_deadzone,
+        "archetype_assignment": "nearest centre" if CENTERS else "octant", "min_month": args.min_month, "min_week": args.min_week,
         "archetypes": ARCH, "engine": "parametrics v5.6 §3-§7 (Python replay)"}
 out.write_text(json.dumps({"meta": meta, "months": month_out, "weeks": week_out}, separators=(",", ":")), encoding="utf-8")
 page = OUTPUT / "river" / "river.html"
