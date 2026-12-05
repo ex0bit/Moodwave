@@ -41,6 +41,18 @@ F_LEVEL = {"track": 1.0, "album_blend": 1.0, "album": 0.75, "artist": 0.5, "over
 NEUTRAL_R, ETA = 0.15, 0.15
 SEP = re.compile(r",\s+|\s+&\s+|\s+x\s+|\s+(?:feat\.?|ft\.?|featuring|with|vs\.?)\s+", re.I)
 
+# albums (artist + album as listened; plays without an album fall back to the artist), named in the hover
+STRANDS, STRAND_IX = [], {}
+
+
+def strand_id(artist, album):
+    key = (artist_key(artist), normalize(album) if album else "")
+    if key not in STRAND_IX:
+        STRAND_IX[key] = len(STRANDS)
+        STRANDS.append(f"{artist} — {album}" if album else f"{artist} (no album)")
+    return STRAND_IX[key]
+
+
 # ---- scored tracks
 tracks = {}
 for r in csv.DictReader(open(BASELINES / args.baseline / "track_vectors_merged.csv", encoding="utf-8")):
@@ -62,7 +74,7 @@ def lookup(artist, track):
 
 
 con = sqlite3.connect(f"file:{SCROBBLES_DB}?mode=ro", uri=True)
-plays = con.execute("SELECT uts, artist, track FROM scrobbles ORDER BY uts").fetchall()
+plays = con.execute("SELECT uts, artist, track, album FROM scrobbles ORDER BY uts").fetchall()
 con.close()
 
 
@@ -153,7 +165,7 @@ def evaluate(cur):
     return "fractionation" if frac_in else "rigidity" if rig_in else "fluid"
 
 
-for uts, artist, track in plays:
+for uts, artist, track, alb in plays:
     if prev_t is not None:
         dt = uts - prev_t
         for h, half in HALF.items():
@@ -165,6 +177,7 @@ for uts, artist, track in plays:
         missing += 1
         events.append((uts, None, ("none",) * 3, None, 0.0, state)); continue
     s, levels, album, akey = t
+    sid = strand_id(artist, alb)   # the album as listened (display name from the history)
     r = norm3(s)
     if r <= EPS:
         events.append((uts, None, levels, None, 0.0, state)); continue
@@ -188,7 +201,7 @@ for uts, artist, track in plays:
         S[h] = [S[h][i] + w * u[i] for i in range(3)]; N[h] += w
     prev_sig, prev_track = sig, key
     state = evaluate(state)
-    events.append((uts, s, levels, theta, wth, state))
+    events.append((uts, s, levels, theta, wth, state, sid))
 
 # ---- epochs
 def month_key(uts):
@@ -200,6 +213,16 @@ def week_key(uts):
     d = datetime.fromtimestamp(uts, timezone.utc)
     y, w, _ = d.isocalendar()
     return f"{y:04d}-W{w:02d}"
+
+
+CELL_ALBUMS = 6
+
+
+def center_of(k):
+    if k in CENTERS:
+        return CENTERS[k]
+    i = ARCH.index(k)
+    return tuple(0.5 if i >> (2 - j) & 1 else -0.5 for j in range(3))
 
 
 def snapshot(evts, min_usable):
@@ -218,6 +241,26 @@ def snapshot(evts, min_usable):
         out["r"] = round(norm3(mean), 3)
         out["arch"] = {ARCH[i]: round(x / len(usable), 3) for i, x in enumerate(sh) if x / len(usable) >= 0.005}
         out["arch_n"] = dict(Counter(arch_of(e[1]) for e in usable).most_common())   # plays per archetype (hard)
+        # per archetype lane: play-weighted mean vector of its plays (the renderer colours each lane from its position
+        # in the cube: corner colour deep inside, blending toward the three neighbouring corners near the walls)
+        acc = defaultdict(lambda: [0.0, 0.0, 0.0, 0])
+        for e in usable:
+            k = arch_of(e[1])
+            if k != "N":
+                a_ = acc[k]; a_[0] += e[1][0]; a_[1] += e[1][1]; a_[2] += e[1][2]; a_[3] += 1
+        out["arch_v"] = {k: [round(a_[i] / a_[3], 3) for i in range(3)] for k, a_ in acc.items()}
+        # sub-cells per lane: the archetype's region split in 8 by whether a play sits above or below the
+        # archetype's centre on V, E, T (cell index = 4·[V above] + 2·[E above] + [T above]). Entry per cell:
+        # [cell, plays, mean [v, e, t] of those plays, [[album id, plays], ... top CELL_ALBUMS]]
+        per = defaultdict(lambda: defaultdict(lambda: [0.0, 0.0, 0.0, 0, Counter()]))
+        for e in usable:
+            k = arch_of(e[1])
+            if k != "N":
+                c_ = center_of(k)
+                cell = (4 if e[1][0] >= c_[0] else 0) + (2 if e[1][1] >= c_[1] else 0) + (1 if e[1][2] >= c_[2] else 0)
+                a_ = per[k][cell]; a_[0] += e[1][0]; a_[1] += e[1][1]; a_[2] += e[1][2]; a_[3] += 1; a_[4][e[6]] += 1
+        out["cells"] = {k: [[cell, a_[3], [round(a_[i] / a_[3], 3) for i in range(3)], [list(x) for x in a_[4].most_common(CELL_ALBUMS)]]
+                            for cell, a_ in sorted(cells.items())] for k, cells in per.items()}
         ang = [(e[3], e[4]) for e in usable if e[3] is not None]
         wsum = sum(w for _, w in ang)
         out["rms"] = round(math.sqrt(sum(w * a * a for a, w in ang) / wsum), 3) if wsum > EPS else None
@@ -259,13 +302,20 @@ for mo in month_out:
     ws = wk_by_month.get(mo["id"], [])
     mo["weekly_ok"] = bool(ws) and all(w["supported"] for w in ws)
 
+gacc = defaultdict(lambda: [0.0, 0.0, 0.0, 0])
+for e in events:
+    if e[1] is not None:
+        a_ = gacc[e[6]]; a_[0] += e[1][0]; a_[1] += e[1][1]; a_[2] += e[1][2]; a_[3] += 1
+used = {al[0] for ep in month_out + week_out for lst in ep.get("cells", {}).values() for c in lst for al in c[3]}
+strand_tab = {str(i): [STRANDS[i]] for i in sorted(used)}   # names only: no per-album scores in the page
+
 out = OUTPUT / "river" / f"epochs_{args.baseline}.json"
 out.parent.mkdir(parents=True, exist_ok=True)
 meta = {"baseline": args.baseline, "built": datetime.now(timezone.utc).isoformat(timespec="minutes"), "plays": len(plays),
         "unmatched_plays": missing, "valence_deadzone_interim": args.valence_deadzone,
         "archetype_assignment": "nearest centre" if CENTERS else "octant", "min_month": args.min_month, "min_week": args.min_week,
         "archetypes": ARCH, "engine": "parametrics v5.6 §3-§7 (Python replay)"}
-out.write_text(json.dumps({"meta": meta, "months": month_out, "weeks": week_out}, separators=(",", ":")), encoding="utf-8")
+out.write_text(json.dumps({"meta": meta, "albums": strand_tab, "months": month_out, "weeks": week_out}, separators=(",", ":")), encoding="utf-8")
 page = OUTPUT / "river" / "river.html"
 tpl = (pathlib.Path(__file__).parent / "river.html").read_text(encoding="utf-8")
 page.write_text(tpl.replace("/*__DATA__*/null", out.read_text(encoding="utf-8")), encoding="utf-8")
