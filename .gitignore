@@ -10,3 +10,7 @@ tree.txt
 # local secrets
 .env
 *.env
+
+# River screenshots live in Moodwave-data/graphics-testing (private)
+graphics-testing/
+river-tests/

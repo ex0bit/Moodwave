@@ -30,7 +30,7 @@ ap.add_argument("--min-month", type=int, default=10, help="usable plays a month 
 ap.add_argument("--valence-deadzone", type=float, default=0.05,
                 help="INTERIM, remove before release: plays with |V| below this count as neutral, not bright or dark "
                      "(engine valence is unreliable until crowd ratings exist; rendering-spec §1)")
-ap.add_argument("--min-week", type=int, default=10, help="usable plays a week needs to count as supported")
+ap.add_argument("--min-week", type=int, default=70, help="usable plays a week needs to count as supported (10 a day)")
 args = ap.parse_args()
 
 EPS = 1e-6
@@ -205,31 +205,60 @@ def week_key(uts):
 
 
 CELL_ALBUMS = 6
-# ---- the 64 grid: each axis in four bins (edges at -0.5, 0, +0.5), cell g = 16·iV + 4·iE + iT (i = 0..3, low to
-# high). A play counts softly for the two nearest bins per axis (linear between bin centres -0.75, -0.25, 0.25,
-# 0.75), so a play near a border is shared instead of flipping. Arms: watershed on the lightly smoothed cell
-# landscape (every cell joins its highest higher neighbour, a cell without one starts a new arm); arms below
-# ARM_MIN of the plays, and any beyond ARM_MAX, merge into the nearest kept arm. Kept arms are named after the
-# nearest archetype centre and ordered by valence (A0 = brightest).
-ARM_MIN, ARM_MAX, CELL_MIN, CELL_MAX = 0.10, 3, 0.01, 6
+# ---- streams (rendering-spec §2.1): the epoch's plays are grouped by position (k-means, k = 4, 3 or 2: the largest
+# k where every group holds at least STREAM_MIN of the plays; otherwise one stream). Deterministic: the starting
+# centres are the most-played 0.25-sectors, picked greedily by plays x distance to the centres already chosen, so
+# the same plays always give the same streams. Streams are ordered by valence (A0 = brightest).
+STREAM_MIN, STREAM_MAX, KM_ITER = 0.25, 4, 40
 
 
-def soft_bins(x):
-    u = max(0.0, min(3.0, (x + 1.0) / 0.5 - 0.5))
-    lo = min(2, int(u)); f = u - lo
-    return ((lo, 1 - f), (lo + 1, f))
+def _d2(a, b):
+    return (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2
 
 
-NB = {}
-for _g in range(64):
-    _i, _j, _k = _g // 16, _g // 4 % 4, _g % 4
-    NB[_g] = [(a * 16 + b * 4 + c) for a in range(_i - 1, _i + 2) for b in range(_j - 1, _j + 2) for c in range(_k - 1, _k + 2)
-              if 0 <= a < 4 and 0 <= b < 4 and 0 <= c < 4 and (a, b, c) != (_i, _j, _k)]
+def _mean(P):
+    n = len(P)
+    return [sum(p[i] for p in P) / n for i in range(3)]
 
 
-def hard64(s_):
-    b = [min(3, max(0, int((x + 1.0) / 0.5))) for x in s_]
-    return b[0] * 16 + b[1] * 4 + b[2]
+def kmeans(P, k):
+    cnt, acc = Counter(), defaultdict(lambda: [0.0, 0.0, 0.0])
+    for p in P:
+        q = sector(p); cnt[q] += 1
+        for i in range(3): acc[q][i] += p[i]
+    cand = [(n, [acc[q][i] / n for i in range(3)], q) for q, n in cnt.items()]
+    cand.sort(key=lambda c: (-c[0], c[2]))
+    cents = [cand[0][1]]
+    while len(cents) < k and len(cents) < len(cand):
+        best = max(cand, key=lambda c: (c[0] * min(_d2(c[1], x) for x in cents), -c[2]))
+        cents.append(best[1])
+    lab = None
+    for _ in range(KM_ITER):
+        new = [min(range(len(cents)), key=lambda j: _d2(p, cents[j])) for p in P]
+        if new == lab:
+            break
+        lab = new
+        groups = [[p for p, l in zip(P, lab) if l == j] for j in range(len(cents))]
+        cents = [_mean(g) if g else cents[j] for j, g in enumerate(groups)]
+    return lab, cents
+
+
+def ks_dist(ta, tb):
+    """Kolmogorov-Smirnov distance between two sets of play times: 0 = fully interleaved, 1 = one after the other."""
+    ta, tb = sorted(ta), sorted(tb)
+    return max(abs(bisect.bisect_right(ta, t) / len(ta) - bisect.bisect_right(tb, t) / len(tb)) for t in ta + tb)
+
+
+def stream_groups(usable):
+    P = [e[1] for e in usable]
+    for k in range(STREAM_MAX, 1, -1):
+        if len(P) < k * 4:
+            continue
+        lab, cents = kmeans(P, k)
+        sizes = Counter(lab)
+        if len(sizes) == k and min(sizes.values()) >= STREAM_MIN * len(P):
+            return lab, cents
+    return [0] * len(P), [_mean(P)]
 
 
 # ---- the 512 sectors: 8 bins of 0.25 per axis (index 0..7 from -1 to +1), sector = 64·iV + 8·iE + iT. Inside its
@@ -264,82 +293,118 @@ def sector_name(q):
     return NAMES[bits][0 if steps <= 4 else 2 if steps >= 11 else 1]
 
 
-def grid_arms(usable):
-    W = defaultdict(float); V = defaultdict(lambda: [0.0, 0.0, 0.0]); ALB = defaultdict(Counter)
-    for e in usable:
-        s_ = e[1]
-        for bi, wi in soft_bins(s_[0]):
-            for bj, wj in soft_bins(s_[1]):
-                for bk, wk in soft_bins(s_[2]):
-                    w = wi * wj * wk
-                    if w <= 1e-9:
-                        continue
-                    g = bi * 16 + bj * 4 + bk
-                    W[g] += w; ALB[g][e[6]] += w
-                    for i in range(3): V[g][i] += w * s_[i]
-    if not W:
-        return {}, {}
-    S = {g: W[g] + 0.3 * sum(W.get(n, 0.0) for n in NB[g] if abs(n - g) in (1, 4, 16)) for g in W}
-    arm_of, peaks = {}, []
-    for g in sorted(W, key=lambda g: -S[g]):
-        up = [n for n in NB[g] if n in arm_of and S[n] > S[g]]
-        if up:
-            arm_of[g] = arm_of[max(up, key=lambda n: S[n])]
+# ---- substreams inside a stream (rendering-spec §2.1): sectors with at least SUB_MIN of the stream's plays are real,
+# the rest is noise and folds into the nearest real sector. 1-3 real sectors show as they are (a calm stream). From 4
+# on they are paired with their nearest neighbour in the cube; with an odd count the loudest stays alone (4 -> 2,
+# 5 -> 1 + 2, 6 -> 3, 7 -> 1 + 3 ...). If no sector reaches SUB_MIN, the top four are paired. A substream is drawn
+# in the colour of the sector its mean falls into; its members are kept for the hover.
+SUB_MIN, SUB_CALM = 0.10, 3
+
+
+def _sdist(p, q):
+    a, b = sector_idx(p), sector_idx(q)
+    return sum((a[i] - b[i]) ** 2 for i in range(3))
+
+
+def substreams(sw, sv, sa, n):
+    real = sorted([q for q in sw if sw[q] >= SUB_MIN * n], key=lambda q: (-sw[q], q))
+    if not real:
+        real = sorted(sw, key=lambda q: (-sw[q], q))[:4]
+    W = {q: sw[q] for q in real}; V = {q: list(sv[q]) for q in real}; A = {q: Counter(sa[q]) for q in real}
+    for q in sw:                                   # noise folds into the nearest real sector
+        if q in W:
+            continue
+        t = min(real, key=lambda h: (_sdist(q, h), h))
+        W[t] += sw[q]; A[t].update(sa[q])
+        for i in range(3): V[t][i] += sv[q][i]
+    if len(real) <= SUB_CALM:
+        groups = [[q] for q in real]
+    else:
+        rest = list(real)
+        groups = []
+        if len(rest) % 2:
+            groups.append([rest.pop(0)])           # the loudest stays alone
+        while rest:                                # pair the closest two, repeatedly
+            p, q = min(((p, q) for i, p in enumerate(rest) for q in rest[i + 1:]), key=lambda pq: (_sdist(*pq), pq))
+            groups.append([p, q]); rest.remove(p); rest.remove(q)
+    out = {}
+    for g in groups:
+        w = sum(W[q] for q in g); v = [sum(V[q][i] for q in g) / w for i in range(3)]
+        alb = Counter()
+        for q in g: alb.update(A[q])
+        sid = sector(v)
+        if sid in out:                             # two groups landing in the same sector merge
+            o = out[sid]; tot = o[1] + w
+            o[2] = [(o[2][i] * o[1] + v[i] * w) / tot for i in range(3)]; o[1] = tot; o[3].update(alb); o[4] += g
         else:
-            arm_of[g] = len(peaks); peaks.append(g)
-    arms = defaultdict(list)
-    for g, a in arm_of.items():
-        arms[a].append(g)
-    tot = sum(W.values())
-    def mean_of(cells):
-        w = sum(W[g] for g in cells); return [sum(V[g][i] for g in cells) / w for i in range(3)]
-    ranked = sorted(arms.values(), key=lambda cs: -sum(W[g] for g in cs))
-    keep = [cs for cs in ranked[:ARM_MAX] if sum(W[g] for g in cs) >= ARM_MIN * tot] or ranked[:1]
-    keep = [list(cs) for cs in keep]
-    for cs in ranked:
-        if any(cs is k_ or cs == k_ for k_ in keep):
-            continue
-        m = mean_of(cs)
-        tgt = min(keep, key=lambda k_: sum((m[i] - mean_of(k_)[i]) ** 2 for i in range(3)))
-        tgt.extend(cs)
-    keep.sort(key=lambda cs: -mean_of(cs)[0])
-    # bands: the 512 sectors (8 bins of 0.25 per axis) of each arm's plays, counted hard; a play belongs to the arm
-    # of its own 64 cell (nearest arm by mean if that cell went unassigned)
-    arm_of64 = {g: n for n, cs in enumerate(keep) for g in cs}
-    means = [mean_of(cs) for cs in keep]
-    SW = [defaultdict(float) for _ in keep]; SV = [defaultdict(lambda: [0.0, 0.0, 0.0]) for _ in keep]
-    SA = [defaultdict(Counter) for _ in keep]
-    for e in usable:
-        s_ = e[1]
-        g = hard64(s_)
-        n = arm_of64.get(g)
-        if n is None:
-            n = min(range(len(keep)), key=lambda q: sum((s_[i] - means[q][i]) ** 2 for i in range(3)))
-        sc = sector(s_)
-        SW[n][sc] += 1; SA[n][sc][e[6]] += 1
-        for i in range(3): SV[n][sc][i] += s_[i]
-    arms_out, cells_out = {}, {}
-    for n, cs in enumerate(keep):
-        k = f"A{n}"; w = sum(W[g] for g in cs); m = means[n]
-        arms_out[k] = [round(w / tot, 4), [round(x, 3) for x in m], sector_name(sector(m)) if norm3(m) >= NEUTRAL_R else "N"]
-        sw, sv, sa = SW[n], SV[n], SA[n]
-        if not sw:
-            continue
-        sw_tot = sum(sw.values())
-        big = sorted([q for q in sw if sw[q] >= CELL_MIN * sw_tot], key=lambda q: -sw[q])[:CELL_MAX] or [max(sw, key=sw.get)]
-        for q in list(sw):                 # small sectors fold into the nearest kept sector of the same arm
-            if q in big:
-                continue
-            qi = sector_idx(q)
-            t = min(big, key=lambda h: sum((qi[i] - sector_idx(h)[i]) ** 2 for i in range(3)))
-            sw[t] += sw[q]; sa[t].update(sa[q])
-            for i in range(3): sv[t][i] += sv[q][i]
-        cells_out[k] = [[q, int(sw[q]), [round(sv[q][i] / sw[q], 3) for i in range(3)],
-                         [list(x) for x in sa[q].most_common(CELL_ALBUMS)]] for q in sorted(big)]
-    return arms_out, cells_out
+            out[sid] = [sid, w, v, alb, list(g)]
+    return [[o[0], o[1], [round(x, 3) for x in o[2]], [list(x) for x in o[3].most_common(CELL_ALBUMS)], sorted(o[4])]
+            for o in sorted(out.values(), key=lambda o: o[0])]
 
 
-def snapshot(evts, min_usable):
+# ---- inner flow (rendering-spec §2.4): each epoch is cut into FLOW_SLICES equal time slices (months 4, weeks 3).
+# Per stream and slice, if the stream has at least FLOW_WEEK plays per 7 days in that slice, the slice gets its own
+# substream mix; a substream with fewer than FLOW_SUB plays in the slice keeps its share for the whole epoch. Slices
+# below the threshold stay null (the renderer uses the epoch's mix there).
+FLOW_WEEK, FLOW_SUB = 35, 10
+
+
+def flow_slices(mem, cells, sw, span, nslices):
+    t0, t1 = span
+    if t1 <= t0:
+        return None
+    to_cell = {q: c[0] for c in cells for q in c[4]}
+    members = list(to_cell)
+    def cell_of(q):
+        if q not in to_cell:
+            to_cell[q] = to_cell[min(members, key=lambda h: (_sdist(q, h), h))]
+        return to_cell[q]
+    month_share = {c[0]: c[1] / sum(x[1] for x in cells) for c in cells}
+    days = (t1 - t0) / 86400 / nslices
+    thr = FLOW_WEEK * days / 7
+    slots = [[] for _ in range(nslices)]
+    for e in mem:
+        j = min(nslices - 1, max(0, int((e[0] - t0) / (t1 - t0) * nslices)))
+        slots[j].append(cell_of(sector(e[1])))
+    out = []
+    for sl in slots:
+        if len(sl) < thr:
+            out.append(None); continue
+        cnt = Counter(sl)
+        sh = {c: (cnt[c] / len(sl) if cnt[c] >= FLOW_SUB else month_share[c]) for c in month_share}
+        tot = sum(sh.values())
+        out.append([[c, round(v / tot, 3)] for c, v in sorted(sh.items())])
+    return out if any(out) else None
+
+
+def streams(usable, span=None, nslices=4):
+    """Streams of an epoch: [share, mean, name] per stream and, per stream, its substreams (see substreams()
+    : [sector, plays, mean, top albums, member sectors])."""
+    if not usable:
+        return {}, {}, {}
+    lab, cents = stream_groups(usable)
+    k = len(cents)
+    order = sorted(range(k), key=lambda j: -cents[j][0])
+    tot = len(usable)
+    arms_out, cells_out, flows_out = {}, {}, {}
+    for n, j in enumerate(order):
+        mem = [e for e, l in zip(usable, lab) if l == j]
+        if not mem:
+            continue
+        key = f"A{n}"; m = _mean([e[1] for e in mem])
+        arms_out[key] = [round(len(mem) / tot, 4), [round(x, 3) for x in m], sector_name(sector(m)) if norm3(m) >= NEUTRAL_R else "N"]
+        sw, sv, sa = Counter(), defaultdict(lambda: [0.0, 0.0, 0.0]), defaultdict(Counter)
+        for e in mem:
+            q = sector(e[1]); sw[q] += 1; sa[q][e[6]] += 1
+            for i in range(3): sv[q][i] += e[1][i]
+        cells_out[key] = substreams(sw, sv, sa, len(mem))
+        if span:
+            fl = flow_slices(mem, cells_out[key], sw, span, nslices)
+            if fl: flows_out[key] = fl
+    return arms_out, cells_out, flows_out
+
+
+def snapshot(evts, min_usable, span=None, nslices=4):
     n = len(evts)
     usable = [e for e in evts if e[1] is not None]
     lv = Counter(e[2][1] for e in evts)   # energy axis level
@@ -363,7 +428,8 @@ def snapshot(evts, min_usable):
             if k != "N":
                 a_ = acc[k]; a_[0] += e[1][0]; a_[1] += e[1][1]; a_[2] += e[1][2]; a_[3] += 1
         out["arch_v"] = {k: [round(a_[i] / a_[3], 3) for i in range(3)] for k, a_ in acc.items()}
-        out["arms"], out["cells"] = grid_arms(usable)
+        out["arms"], out["cells"], fl = streams(usable, span, nslices)
+        if fl: out["flow"] = fl
         ang = [(e[3], e[4]) for e in usable if e[3] is not None]
         wsum = sum(w for _, w in ang)
         out["rms"] = round(math.sqrt(sum(w * a * a for a, w in ang) / wsum), 3) if wsum > EPS else None
@@ -391,12 +457,77 @@ d = d.replace(hour=0, minute=0, second=0, microsecond=0)
 while d <= last:
     y_, w_, _ = d.isocalendar(); weeks.append((f"{y_:04d}-W{w_:02d}", d)); d += timedelta(days=7)
 
-month_out = [{"id": k, **snapshot(by_month.get(k, []), args.min_month)} for k in months]
+def month_span(k):
+    y_, m_ = map(int, k.split("-"))
+    return (datetime(y_, m_, 1, tzinfo=timezone.utc).timestamp(),
+            datetime(y_ + (m_ == 12), m_ % 12 + 1, 1, tzinfo=timezone.utc).timestamp())
+
+
+month_out = [{"id": k, **snapshot(by_month.get(k, []), args.min_month, month_span(k), 4)} for k in months]
 week_out = []
 for k, start in weeks:
     thursday = start + timedelta(days=3)   # an ISO week belongs to the month of its Thursday
     week_out.append({"id": k, "start": start.strftime("%Y-%m-%d"), "month": f"{thursday.year:04d}-{thursday.month:02d}",
-                     **snapshot(by_week.get(k, []), args.min_week)})
+                     **snapshot(by_week.get(k, []), args.min_week,
+                                ((start.replace(tzinfo=timezone.utc)).timestamp(), (start.replace(tzinfo=timezone.utc) + timedelta(days=7)).timestamp()), 3)})
+# ---- splits (rendering-spec §2.2): for each pair of neighbouring streams of an epoch, on a rolling window around
+# it (months: the month plus a week on either side; weeks: four weeks, one before and two after), every play is
+# given to the nearest stream centre. "Far apart": share of each stream's plays at least SPLIT_D from the other
+# centre (s, the lower of the two) and share within CORE_R of its own centre (c, the lower of the two): s >= 0.8 is
+# a clear split; from 0.5 a muddy one, needing a dense core that shrinks from 25 % (at 0.5) to nothing (at 0.8).
+# "At the same time": the Kolmogorov-Smirnov distance between the two streams' play times (0 = interleaved,
+# 1 = one after the other), full credit up to 0.3, none from 0.6. Strength = far apart x same time.
+SPLIT_D, CORE_R, S_CLEAR, S_MIN, CORE_MIN, KS_FULL, KS_NONE = 1.0, 0.25, 0.8, 0.5, 0.25, 0.3, 0.6
+U_ = [e for e in events if e[1] is not None]
+UT_ = [e[0] for e in U_]
+
+
+def window(t0, t1):
+    return U_[bisect.bisect_left(UT_, t0):bisect.bisect_left(UT_, t1)]
+
+
+def splits_for(ep, win):
+    arms = ep.get("arms") or {}
+    keys = sorted(arms)
+    if len(keys) < 2 or not win:
+        return {}
+    cents = [arms[k][1] for k in keys]
+    groups = [[] for _ in keys]
+    for e in win:
+        groups[min(range(len(keys)), key=lambda j: _d2(e[1], cents[j]))].append(e)
+    out = {}
+    for i in range(len(keys) - 1):
+        A, B, ca, cb = groups[i], groups[i + 1], cents[i], cents[i + 1]
+        if len(A) < 5 or len(B) < 5:
+            continue
+        far = lambda G, oc: sum(1 for e in G if _d2(e[1], oc) >= SPLIT_D ** 2) / len(G)
+        core = lambda G, own: sum(1 for e in G if _d2(e[1], own) <= CORE_R ** 2) / len(G)
+        s_ = min(far(A, cb), far(B, ca)); c_ = min(core(A, ca), core(B, cb))
+        if s_ >= S_CLEAR:
+            space, mud = 1.0, 0.0
+        elif s_ >= S_MIN and c_ >= CORE_MIN * (S_CLEAR - s_) / (S_CLEAR - S_MIN):
+            t = (s_ - S_MIN) / (S_CLEAR - S_MIN); space, mud = 0.3 + 0.7 * t, 1 - t
+        else:
+            continue
+        ks = ks_dist([e[0] for e in A], [e[0] for e in B])
+        tf = max(0.0, min(1.0, (KS_NONE - ks) / (KS_NONE - KS_FULL)))
+        if space * tf <= 0:
+            continue
+        out[f"{keys[i]}|{keys[i + 1]}"] = [round(space * tf, 3), round(math.dist(ca, cb), 3), round(mud, 3),
+                                          round(s_, 2), round(c_, 2), round(ks, 2)]
+    return out
+
+
+for mo in month_out:
+    y_, m_ = map(int, mo["id"].split("-"))
+    t0 = datetime(y_, m_, 1, tzinfo=timezone.utc); t1 = datetime(y_ + (m_ == 12), m_ % 12 + 1, 1, tzinfo=timezone.utc)
+    sp = splits_for(mo, window((t0 - timedelta(days=7)).timestamp(), (t1 + timedelta(days=7)).timestamp()))
+    if sp: mo["splits"] = sp
+for (k, start), wk in zip(weeks, week_out):
+    st = start.replace(tzinfo=timezone.utc) if start.tzinfo is None else start
+    sp = splits_for(wk, window((st - timedelta(days=7)).timestamp(), (st + timedelta(days=21)).timestamp()))
+    if sp: wk["splits"] = sp
+
 # toggle rule: a month may split into weeks only if all of its weeks are supported
 wk_by_month = defaultdict(list)
 for w in week_out:

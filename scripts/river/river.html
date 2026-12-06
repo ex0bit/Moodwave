@@ -30,21 +30,23 @@ canvas{display:block}
   <h1>Moodwave · River</h1>
   <div class="seg" id="gran"><button data-g="m" class="on">Monthly</button><button data-g="w">Weekly</button></div>
   <label class="stat">blend <input type="range" id="blend" min="0.15" max="0.9" step="0.05" value="0.45" style="vertical-align:middle"> <span id="bv">0.45</span></label>
+  <div class="seg" id="flw"><button data-f="1">Flow</button><button data-f="0" class="on">Calm</button></div>
+  <div class="seg" id="isl"><button data-i="black" class="on">Black islands</button><button data-i="sand">Sand</button></div>
   <span class="stat" id="stat"></span>
 </header>
 <div id="wrap"><canvas id="c"></canvas></div>
 <div class="legend" id="legend"></div>
-<p class="note">The cube is cut into 512 sectors (eight steps of 0.25 per axis). Each period's music forms up to three streams (the most-played regions and what surrounds them), ordered brightest on top. Inside a stream, each band is one sector, as wide as its share of the plays. Colours: each family's colour sits in the core of its octant, gets more intense toward the outer edge, and blends toward the neighbouring family near each border, most of all near the very middle ("blend" sets how much). Names follow the same idea: inner, core and outer name per family (e.g. Reluctant, Resonant, Anthemic Triumph). The whole river rises in brighter periods and sinks in darker ones. Hover a band for its name and albums. Faded stretches have too little data.</p>
+<p class="note">The cube is cut into 512 sectors (eight steps of 0.25 per axis). Each period's music forms up to four streams, each at least a quarter of the plays (usually two or three), ordered brightest on top. Inside a stream, each band is a sector with at least a tenth of its plays (smaller ones count toward the nearest); a calm stream shows up to three, a busier one pairs neighbouring sectors into fewer, blended bands. Colours: each family's colour sits in the core of its octant, gets more intense toward the outer edge, and blends toward the neighbouring family near each border, most of all near the very middle ("blend" sets how much). Names follow the same idea: inner, core and outer name per family (e.g. Reluctant, Resonant, Anthemic Triumph). Hover a band for its name and albums. Faded stretches have too little data. Where two streams ran side by side while sitting far apart in the cube, the river splits; the gap grows with the distance between them, and thin channels braid across it when the split is muddy (many plays in between).</p>
 <div id="tip"></div>
 <script>
 const DATA = /*__DATA__*/null;
-// streams = the period's arms in the 64 grid (A0 brightest, top), see build_epochs.py grid_arms
-const LANES = ["A0","A1","A2"];
+// streams = the period's groups of at least 25 % of the plays (A0 brightest, top), see build_epochs.py streams
+const LANES = ["A0","A1","A2","A3"];
 // families (octants by sign); the colour is the octant's core colour, names per sector come from DATA.meta.names
 const ARCH = {AT:["Triumph","#8f8cf2"], PA:["Adrenaline","#f8741f"], DE:["Euphoria","#8a2be2"], CC:["Serenity","#eab63a"],
               MN:["Nostalgia","#23409e"], DV:["Void","#4b4f59"], AC:["Catharsis","#ff1820"], AF:["Friction","#39e05a"]};
 const STATE = {fluid:"moving", rigidity:"stuck", fractionation:"scattered", neutral:"not enough data"};
-const MONTH_W = 18, H = 380, MID = H/2, MAXW = 150, LIFT = 110, MIN_SHARE = 0.10, MAX_LANES = 3;
+const MONTH_W = 18, H = 320, MID = H/2, MAXW = 150;
 const cv = document.getElementById("c"), ctx = cv.getContext("2d"), tip = document.getElementById("tip");
 let gran = "m", segs = [], pts = [];
 const maxPlays = {m: Math.max(...DATA.months.map(e=>e.plays)), w: Math.max(...DATA.weeks.map(e=>e.plays))};
@@ -110,13 +112,75 @@ function build(){
   const raw = segs.map(s=>({w: s.e.plays ? 3 + (MAXW-3)*Math.sqrt(s.e.plays/maxPlays[s.kind]) : 0,
                             v: s.e.supported && s.e.mean ? s.e.mean[0] : null}));
   pts = segs.map((s,i)=>{
-    let sv=0, n=0; for(let j=i-1;j<=i+1;j++){ const r=raw[j]; if(r && r.v!=null){ sv+=r.v; n++; } }
-    const y = MID - (n ? LIFT*sv/n : 0), lanes = lanesOf(s.e), edges = {};
-    let top = y - raw[i].w/2;
-    for(const k of LANES){ const h = (lanes[k]||0)*raw[i].w; edges[k] = [top, top+h]; top += h; }
-    return {x:(s.x0+s.x1)/2, y, w:raw[i].w, lanes, edges, s};
+    const y = MID, lanes = lanesOf(s.e), edges = {};   // valence no longer moves the river (rendering-spec §2)
+    // splits: a gap between neighbouring streams, as wide as split strength x (distance between their centres)
+    const present = LANES.filter(k=>lanes[k]>0), sp = s.e.splits||{}, gaps = [];
+    for(let j=0;j<present.length-1;j++){ const key = present[j]+"|"+present[j+1], v = sp[key];
+      if(v) gaps.push({after:present[j], before:present[j+1], key, g: (0.5+0.5*v[0])*gapW(v[1], raw[i].w), str:v[0], d:v[1], mud:v[2]}); }
+    const tot = raw[i].w + gaps.reduce((t,g)=>t+g.g,0);
+    let top = y - tot/2;
+    for(const k of LANES){ const h = (lanes[k]||0)*raw[i].w; edges[k] = [top, top+h]; top += h;
+      const g = gaps.find(g=>g.after===k); if(g) top += g.g; }
+    return {i, x:(s.x0+s.x1)/2, y, w:raw[i].w, lanes, edges, gaps, s};
   });
   return x;
+}
+// gap of a split: GAP0 at distance 1.0, wider with distance, capped, never wider than the river is broad
+const GAP0 = 30, GAPK = 120, GAPMAX = 108;
+const gapW = (d, w) => Math.min(GAPMAX, GAP0 + GAPK*Math.max(0, d-1), 1.8*w + 18);
+// deterministic randomness for rivulets: a small generator seeded from the epoch and the stream pair
+function seeded(str){ let h = 2166136261; for(const ch of str){ h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); }
+  return ()=>{ h += 0x6D2B79F5; let t = h; t = Math.imul(t ^ t>>>15, t | 1); t ^= t + Math.imul(t ^ t>>>7, t | 61); return ((t ^ t>>>14)>>>0)/4294967296; }; }
+// islands: the ground between split streams, two styles to compare (header toggle):
+// "black": pitch black with a thin white outline; muddy splits lighten toward a dark grey-brown
+// "sand":  clear split = dry, pale sand; muddy split = wet, darker sand
+let ISLAND = "black";
+const SAND_DRY = toLab("#f8f0dd"), SAND_WET = toLab("#d6c096"), INK = toLab("#000000"), INK_MUD = toLab("#2e2620");
+function drawIslands(a, b, c, xa, xc){
+  const keys = new Set([...(a.gaps||[]), ...(b.gaps||[]), ...(c.gaps||[])].map(g=>g.key));
+  for(const key of keys){
+    const [up, lo] = key.split("|");
+    const g = (b.gaps||[]).find(g=>g.key===key) || (a.gaps||[]).find(g=>g.key===key) || (c.gaps||[]).find(g=>g.key===key);
+    const lt = (a.edges[up][1]+b.edges[up][1])/2, mt = b.edges[up][1], rt = (b.edges[up][1]+c.edges[up][1])/2;
+    const lb = (a.edges[lo][0]+b.edges[lo][0])/2, mb = b.edges[lo][0], rb = (b.edges[lo][0]+c.edges[lo][0])/2;
+    if(lb-lt<0.05 && mb-mt<0.05 && rb-rt<0.05) continue;
+    const m = Math.max(0, Math.min(1, g.mud));
+    const [c0, c1] = ISLAND === "black" ? [INK, INK_MUD] : [SAND_DRY, SAND_WET];
+    ctx.fillStyle = `rgb(${fromLab(c0.map((x,i)=>x*(1-m)+c1[i]*m))})`;
+    ctx.beginPath(); ctx.moveTo(xa,lt); ctx.quadraticCurveTo(b.x,mt,xc,rt);
+    ctx.lineTo(xc,rb); ctx.quadraticCurveTo(b.x,mb,xa,lb); ctx.closePath(); ctx.fill();
+    if(ISLAND === "black"){                 // thin white shore: only along the two banks, not across the segment ends
+      ctx.save(); ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 0.8;
+      ctx.beginPath(); ctx.moveTo(xa,lt); ctx.quadraticCurveTo(b.x,mt,xc,rt); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(xa,lb); ctx.quadraticCurveTo(b.x,mb,xc,rb); ctx.stroke(); ctx.restore();
+    }
+  }
+}
+function islandPath(a, b, c, key, xa, xc){
+  const [up, lo] = key.split("|");
+  const lt = (a.edges[up][1]+b.edges[up][1])/2, mt = b.edges[up][1], rt = (b.edges[up][1]+c.edges[up][1])/2;
+  const lb = (a.edges[lo][0]+b.edges[lo][0])/2, mb = b.edges[lo][0], rb = (b.edges[lo][0]+c.edges[lo][0])/2;
+  ctx.beginPath(); ctx.moveTo(xa,lt); ctx.quadraticCurveTo(b.x,mt,xc,rt);
+  ctx.lineTo(xc,rb); ctx.quadraticCurveTo(b.x,mb,xa,lb); ctx.closePath();
+}
+function drawRivulets(a, b, c, xa, xc){       // muddy split: thin channels braid across the island, clipped to it
+  for(const g of b.gaps||[]){
+    if(g.mud <= 0 || g.g < 2) continue;
+    const r = seeded((b.s.e.id||"")+g.key), n = Math.round(2 + 4*g.mud);
+    const yTop = b.edges[g.after][1], yBot = b.edges[g.before][0];
+    const va = armVec(b,g.after)||[0,0,0], vb = armVec(b,g.before)||[0,0,0];
+    ctx.save(); islandPath(a, b, c, g.key, xa, xc); ctx.clip(); ctx.lineCap = "round";
+    for(let q=0;q<n;q++){
+      const x0 = xa + (0.05 + 0.9*r())*(xc-xa), dx = (r()<0.5?-1:1)*(6 + 12*r()), wv = (r()-0.5)*8;
+      const mix = 0.25 + 0.5*r();
+      ctx.strokeStyle = cubeColor(va.map((x,i)=>x*(1-mix)+vb[i]*mix)); ctx.globalAlpha *= 0.95;
+      ctx.lineWidth = 1.1 + 1.4*r();
+      ctx.beginPath(); ctx.moveTo(x0, yTop-1);
+      ctx.bezierCurveTo(x0+wv, yTop+(yBot-yTop)*0.35, x0+dx-wv, yTop+(yBot-yTop)*0.65, x0+dx, yBot+1); ctx.stroke();
+      ctx.globalAlpha /= 0.95;
+    }
+    ctx.restore();
+  }
 }
 function seg(xa, xb, xc, ya, yb, yc){          // quadratic piece through the midpoints, controlled by the epoch point
   return [xa, ya, xb, yb, xc, yc];
@@ -158,42 +222,88 @@ function crestOf(col){ const m = col.match(/\d+/g).map(Number);
   const lab = toLab("#"+m.map(x=>x.toString(16).padStart(2,"0")).join("")); lab[0] = Math.min(1, lab[0]+CREST); return `rgb(${fromLab(lab)})`; }
 function crestColor(v){ const m = cubeColor(v).match(/\d+/g).map(Number); 
   const lab = toLab("#"+m.map(x=>x.toString(16).padStart(2,"0")).join("")); lab[0] = Math.min(1, lab[0]+CREST); return `rgb(${fromLab(lab)})`; }
+// band edges are sampled as polylines (NS points per period), so later effects can bend them
+const NS = 10;
+function qpts(xa, xm, xc, y0, y1, y2){
+  const o = []; for(let i=0;i<=NS;i++){ const t = i/NS, u = 1-t;
+    o.push([u*u*xa + 2*t*u*xm + t*t*xc, u*u*y0 + 2*t*u*y1 + t*t*y2, t]); } return o;
+}
+const lerp3 = (l,m,r,t) => t < 0.5 ? l + (m-l)*2*t : m + (r-m)*(2*t-1);
+// ---- inner flow (rendering-spec §2.4): a period's bands get one extra point per time slice (months 4, weeks 3)
+// where the stream had enough plays (35 per 7 days; a substream needs 10 in the slice, else it keeps the period's
+// share). The bands swell and narrow with the real mix inside the period; calm periods stay parallel by themselves.
+// Smoothed with a Catmull-Rom curve through the points; borders between periods are unchanged.
+let FLOW = false;
+const FLOW_MIX = 0.5;
+function flowCols(k, a, b, c, xa, xc, L, R){
+  const fl = (b.s.e.flow||{})[k]; if(!FLOW || !fl) return null;
+  const fb = fracs(b,k);
+  // damping: a month is only 18 px wide, so 4 raw slices turn into vertical walls. Slices are merged into halves and
+  // each half is pulled halfway back to the period's mix (FLOW_MIX).
+  const toMap = x => x ? new Map(x) : null;
+  const avg = (m1, m2) => { if(!m1 && !m2) return null; const o = new Map();
+    for(const id of new Set([...(m1||fb).keys(), ...(m2||fb).keys()])) o.set(id, (((m1||fb).get(id)||0) + ((m2||fb).get(id)||0))/2); return o; };
+  const raw = fl.map(toMap), halves = raw.length >= 4 ? [avg(raw[0],raw[1]), avg(raw[2],raw[3])] : raw;
+  const damp = m => { if(!m) return fb; const o = new Map();
+    for(const id of new Set([...m.keys(), ...fb.keys()])) o.set(id, FLOW_MIX*(m.get(id)||0) + (1-FLOW_MIX)*(fb.get(id)||0)); return o; };
+  const n = halves.length;
+  const [at,ab]=a.edges[k], [bt,bb]=b.edges[k], [ct,cb]=c.edges[k];
+  const qy = (y0,y1,y2,t) => { const u = 1-t; return u*u*y0 + 2*t*u*y1 + t*t*y2; };
+  const cols = [{x:xa, map:L}];
+  for(let j=0;j<n;j++){
+    const t = (j+0.5)/n, x = xa + (xc-xa)*t;
+    const top = qy((at+bt)/2, bt, (bt+ct)/2, t), bot = qy((ab+bb)/2, bb, (bb+cb)/2, t);
+    cols.push({x, map: stack(top, bot, damp(halves[j]), ORDER)});
+  }
+  cols.push({x:xc, map:R});
+  return cols;
+}
+function catmull(P, steps){                  // P: [[x,y],...] -> dense polyline through all points
+  const o = [];
+  for(let i=0;i<P.length-1;i++){
+    const p0 = P[Math.max(0,i-1)], p1 = P[i], p2 = P[i+1], p3 = P[Math.min(P.length-1,i+2)];
+    for(let sI=0;sI<steps;sI++){ const t = sI/steps, t2 = t*t, t3 = t2*t;
+      const y = 0.5*((2*p1[1]) + (-p0[1]+p2[1])*t + (2*p0[1]-5*p1[1]+4*p2[1]-p3[1])*t2 + (-p0[1]+3*p1[1]-3*p2[1]+p3[1])*t3);
+      o.push([p1[0] + (p2[0]-p1[0])*t, y]); }
+  }
+  o.push(P[P.length-1].slice()); return o;
+}
 function drawCells(k, a, b, c, xa, xc){
   const ids = ORDER;
   const [at,ab]=a.edges[k], [bt,bb]=b.edges[k], [ct,cb]=c.edges[k], fb = fracs(b,k);
   const L = stack((at+bt)/2, (ab+bb)/2, a===b ? fb : mixFr(a,b,k), ids);
   const C = stack(bt, bb, fb, ids);
   const R = stack((bt+ct)/2, (bb+cb)/2, c===b ? fb : mixFr(b,c,k), ids);
-  for(const id of ids){
+  const live = ids.filter(id=>{ const [lt,lb]=L.get(id), [mt,mb]=C.get(id), [rt,rb]=R.get(id); return !(lb-lt<0.05 && mb-mt<0.05 && rb-rt<0.05); });
+  if(!live.length) return;
+  const cols = flowCols(k, a, b, c, xa, xc, L, R);
+  for(const id of live){
     const [lt,lb]=L.get(id), [mt,mb]=C.get(id), [rt,rb]=R.get(id);
-    if(lb-lt<0.05 && mb-mt<0.05 && rb-rt<0.05) continue;
-    const vb = cellVec(b,k,id) || cellVec(a,k,id) || cellVec(c,k,id) || armVec(b,k) || [0,0,0];
-    const va = cellVec(a,k,id) || vb, vc = cellVec(c,k,id) || vb, mid = (x,y)=>x.map((q,i)=>(q+y[i])/2);
-    const path = ()=>{ ctx.beginPath(); ctx.moveTo(xa,lt); ctx.quadraticCurveTo(b.x,mt,xc,rt);
-      ctx.lineTo(xc,rb); ctx.quadraticCurveTo(b.x,mb,xa,lb); ctx.closePath(); };
-    path();
+    let top, bot;
+    if(cols){ top = catmull(cols.map(q=>[q.x, q.map.get(id)[0]]), 5); bot = catmull(cols.map(q=>[q.x, q.map.get(id)[1]]), 5); }
+    else { top = qpts(xa,b.x,xc,lt,mt,rt); bot = qpts(xa,b.x,xc,lb,mb,rb); }
+    ctx.beginPath(); ctx.moveTo(top[0][0], top[0][1]);
+    for(const [x,y] of top) ctx.lineTo(x,y);
+    for(let i=bot.length-1;i>=0;i--) ctx.lineTo(bot[i][0], bot[i][1]);
+    ctx.closePath();
     const col = sectorColor([id>>6,(id>>3)&7,id&7]);   // a band is one sector: one fixed colour, no seams
     ctx.fillStyle = col; ctx.fill();
-    // crest: the top of the band a little lighter, fading down into it. Drawn as a few thin layers that follow the
-    // band's own curve (thickness from the band height at both borders and the middle), so it runs on seamlessly
-    // from period to period instead of stepping at the borders. No line, only lightness.
-    const cA = crestOf(col), cB = cA, cC = cA;
-    const th = (t,b_)=>Math.min((b_-t)*0.45, 7);
-    const dl = th(lt,lb), dm = th(mt,mb), dr = th(rt,rb);
-    if(Math.max(dl,dm,dr) > 0.6){
-      const cg = ctx.createLinearGradient(xa,0,xc,0);
-      cg.addColorStop(0, cA); cg.addColorStop(0.5, cB); cg.addColorStop(1, cC);
-      ctx.fillStyle = cg;
+    // crest: the top of the band a little lighter, fading down into it, following the top edge
+    const thk = top.map((p,i)=>Math.max(0, Math.min((bot[i][1]-p[1])*0.45, 7)));
+    if(Math.max(...thk) > 0.6){
+      ctx.fillStyle = crestOf(col);
       const save = ctx.globalAlpha;
       for(const [f,al] of [[1,0.22],[0.66,0.26],[0.33,0.32]]){
-        ctx.beginPath(); ctx.moveTo(xa,lt); ctx.quadraticCurveTo(b.x,mt,xc,rt);
-        ctx.lineTo(xc,rt+dr*f); ctx.quadraticCurveTo(b.x,mt+dm*f,xa,lt+dl*f); ctx.closePath();
-        ctx.globalAlpha = save*al; ctx.fill();
+        ctx.beginPath(); ctx.moveTo(top[0][0], top[0][1]);
+        for(const [x,y] of top) ctx.lineTo(x,y);
+        for(let i=top.length-1;i>=0;i--){ const [x,y] = top[i]; ctx.lineTo(x, y + thk[i]*f); }
+        ctx.closePath(); ctx.globalAlpha = save*al; ctx.fill();
       }
       ctx.globalAlpha = save;
     }
   }
 }
+
 function draw(){
   const total = build(), dpr = window.devicePixelRatio||1;
   cv.width = (total+40)*dpr; cv.height = (H+30)*dpr; cv.style.width = (total+40)+"px"; cv.style.height = (H+30)+"px";
@@ -219,12 +329,8 @@ function draw(){
       if(bb-bt<=0.01 && ab-at<=0.01 && cb-ct<=0.01) continue;
       drawCells(k, a, b, c, xa, xc);
     }
-    // scattered: thin breaks between the lanes, the river braids
-    if(!faded && domState(b.s.e)==="fractionation"){
-      ctx.strokeStyle = css.getPropertyValue("--bg"); ctx.lineWidth = 1.6;
-      for(const k of LANES){ const [bt]=b.edges[k], [at]=a.edges[k], [ct]=c.edges[k];
-        if(b.lanes[k] && bt > b.y-b.w/2+0.5){ ctx.beginPath(); ctx.moveTo(xa+2,(at+bt)/2); ctx.quadraticCurveTo(b.x,bt,xc-2,(bt+ct)/2); ctx.stroke(); } }
-    }
+    drawIslands(a, b, c, xa, xc);
+    drawRivulets(a, b, c, xa, xc);
     ctx.globalAlpha = 1;
   }
   const weeks = segs.filter(s=>s.kind==="w").length;
@@ -240,7 +346,7 @@ function laneAlbums(p, y){
   const esc = t => t.replace(/[&<>]/g, ch=>({"&":"&amp;","<":"&lt;",">":"&gt;"})[ch]);
   return `<div style="margin-top:6px;padding-top:6px;border-top:1px solid var(--line)">`+
     `<span style="font-weight:600">Stream: ${armName(p,k)} · ${Math.round(100*(p.lanes[k]||0))}%</span>`+
-    `<br><i style="background:${sectorColor([c>>6,(c>>3)&7,c&7])}"></i>${CELL_WORDS(c)} · ${Math.round(100*cell[1]/tot)}% of the stream`+
+    `<br><i style="background:${sectorColor([c>>6,(c>>3)&7,c&7])}"></i>${(cell[4]||[c]).length>1 ? (cell[4].map(sectorName).join(" + ")) : CELL_WORDS(c)} · ${Math.round(100*cell[1]/tot)}% of the stream`+
     cell[3].map(([id,n])=>`<br>${esc((ALBUMS[id]||["?"])[0])} · ${Math.round(n)}`).join("")+`</div>`;
 }
 cv.addEventListener("mousemove", ev=>{
@@ -252,7 +358,8 @@ cv.addEventListener("mousemove", ev=>{
   tip.innerHTML = `<b>${p.s.kind==="w" ? "Week of "+e.start : e.id}</b>${e.plays} plays${e.supported?"":" · too little data"}<br>`+
     n.slice(0,4).map(([k,v])=>`<i style="background:${(e.arch_v||{})[k] ? cubeColor(e.arch_v[k]) : ARCH[k][1]}"></i>${ARCH[k][0]} ${Math.round(100*v/tot)}%`).join("<br>")+
     ((e.arch_n||{}).N ? `<br><span style="opacity:.6">neutral / ambivalent ${Math.round(100*e.arch_n.N/tot)}%</span>` : "")+
-    (e.states? `<br>State: ${STATE[domState(e)]}` : "") + laneAlbums(p, my);
+    (e.states? `<br>State: ${STATE[domState(e)]}` : "") +
+    (p.gaps||[]).map(g=>`<br>${g.mud>0.5 ? "Muddy split" : "Split"} between ${armName(p,g.after)} and ${armName(p,g.before)}`).join("") + laneAlbums(p, my);
   tip.style.display="block"; tip.style.left=Math.min(ev.clientX+14, innerWidth-280)+"px"; tip.style.top=(ev.clientY+14)+"px";
 });
 cv.addEventListener("mouseleave", ()=>tip.style.display="none");
@@ -262,6 +369,12 @@ document.getElementById("legend").innerHTML = Object.keys(ARCH).map(k=>`<span><i
   + `<span><i style="background:${CENTER[0]}"></i>${CENTER[1]}</span>`;
 document.getElementById("blend").oninput = e=>{ BLEND = +e.target.value; colCache = new Map(); document.getElementById("bv").textContent = BLEND.toFixed(2);
   const sl = document.getElementById("wrap").scrollLeft; draw(); document.getElementById("wrap").scrollLeft = sl; };
+document.querySelectorAll("#flw button").forEach(bt=>bt.onclick=()=>{ FLOW = bt.dataset.f === "1";
+  document.querySelectorAll("#flw button").forEach(x=>x.classList.toggle("on", x===bt));
+  const sl = document.getElementById("wrap").scrollLeft; draw(); document.getElementById("wrap").scrollLeft = sl; });
+document.querySelectorAll("#isl button").forEach(bt=>bt.onclick=()=>{ ISLAND = bt.dataset.i;
+  document.querySelectorAll("#isl button").forEach(x=>x.classList.toggle("on", x===bt));
+  const sl = document.getElementById("wrap").scrollLeft; draw(); document.getElementById("wrap").scrollLeft = sl; });
 draw();
 document.getElementById("wrap").scrollLeft = 1e9;
 </script>

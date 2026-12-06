@@ -1,6 +1,6 @@
 # Moodwave Rendering Specification (Renderer 1.0, draft)
 
-**Status:** draft, 29 Nov 2026; River visual language 6 Dec 2026. The **presentation layer** of the three-layer architecture (`continuous-vet-parametrics.md`, "Architecture"). It turns engine output (scores, states, snapshots) into visuals. Visual changes never change the analysis.
+**Status:** draft, 29 Nov 2026; River visual language 6 Dec 2026. **Where the River stands (6 Dec 2026):** the core is built (streams, substreams, sector colours and names, splits with islands, honest gaps); movement and ponds wait for state tuning; turbulence is parked (§2.4); haze, glow and exploration come after v1. The **presentation layer** of the three-layer architecture (`continuous-vet-parametrics.md`, "Architecture"). It turns engine output (scores, states, snapshots) into visuals. Visual changes never change the analysis.
 **Source:** the archetype matrix and the River/Splash design from the original design notes, translated from the old 3-bit model to the continuous v5.x engine.
 
 **Ground rules**
@@ -69,13 +69,12 @@ Your listening history as a river: one glance should tell you where you were in 
 | What you see | What it means | Comes from |
 |---|---|---|
 | The river flows top to bottom, now at the bottom | time; scroll up to go back | epochs (months, or weeks where every week has enough data) [built horizontally; stays horizontal until the visuals are final, then vertical] |
-| Width | how much you listened | plays per epoch [built] |
-| Streams and their bands | where in the cube your music sat | 64-grid arms, 512 sectors (§2.1) [built] |
+| Width | how much you listened | plays per epoch [built]; the river runs straight, valence no longer lifts or lowers it (removed 6 Dec 2026) |
+| Streams and their bands | where in the cube your music sat | groups of ≥ 25 % of the plays, 512 sectors (§2.1) [built] |
 | Colours | which family, how deep, which neighbour it borders | sector colours (§1) [built] |
-| The river divides | two moods at the same time, far apart | split rule (§2.2) [planned] |
+| The river divides | two moods at the same time, far apart | split rule (§2.2) [built] |
 | Gentle sideways meander | your listening keeps moving | engine movement measure (§2.3) [planned] |
 | Straight, calm edges | you settled: a pond | same measure, repetition (§2.3) [planned] |
-| Swirls and eddies at band borders | a spread-out, restless stream | turbulence (§2.4) [planned] |
 | Fine grain on the surface | exploring new or long-unheard artists | exploration (§2.5) [planned] |
 | Soft haze, or a glow | music drawn inward, or reaching outward | the hourglass (§2.6) [planned] |
 | Faded stretches, dotted thread | too little data, or no listening | evidence gates [built] |
@@ -84,16 +83,16 @@ Everything is **deterministic**: the same history always gives the same picture.
 
 ### 2.1 Streams and bands [built]
 
-- **Streams** are found on a coarse 64 grid (4 bins per axis, edges at −0.5, 0, +0.5; a play near a border counts half for each side), because a month is too sparse for 512 sectors. Today: up to three arms by watershed (the most-played regions and their surroundings; arms under 10 % merge into the nearest). With the split rule (§2.2) this becomes: a stream needs at least 25 % of the epoch's plays, so there are at most 4, usually 2 or 3.
-- **Bands** inside a stream are its 512 sectors (at most 6; smaller ones fold into the nearest), each in its fixed sector colour, ordered texture slowest (synthetic first), then valence, then energy, so neighbouring bands look alike. No separator lines: each band's edge carries a soft lighter crest.
-- **Hover** shows the stream's name (sector of its mean, e.g. *Cautious Adrenaline*), the band's sector name and its top albums.
+- **Streams** (6 Dec 2026): the epoch's plays are grouped by position into 4, 3 or 2 streams, taking the largest number where every stream still holds at least **25 %** of the plays; otherwise one stream. Deterministic: the grouping starts from the most-played 0.25-sectors, so the same plays always give the same streams. Streams are ordered by valence (brightest first). First reading: monthly 2 streams in 126 epochs, 3 in 40, 1 in 46; weekly 413 / 131 / 193; never 4.
+- **Bands (substreams)** inside a stream (6 Dec 2026): a sector needs at least **10 %** of the stream's plays to count; smaller ones are noise and count toward the nearest real sector. **1–3** real sectors show as they are: a calm stream. From **4** on, neighbouring sectors are paired: 4 → 2 bands, 5 → the loudest alone plus 2 pairs, 6 → 3 pairs, 7 → 1 + 3, and so on; if no sector reaches 10 %, the top four are paired. Each band takes the colour of the sector its mean falls into, so a pair shows as a blend of its two members. Order: the same snake (texture slowest), so neighbours look alike; each band carries a soft lighter crest instead of a separator line. First reading (monthly): 1 band in 67 streams, 2 in 212, 3 in 138, 4 once; at most 10 bands in a whole month. 
+- **Hover** shows the stream's name (sector of its mean, e.g. *Cautious Adrenaline*), the band's sector name (both names for a pair) and its top albums.
 - Epoch file: `arms` (share, mean, name), `cells` per arm (sector, plays, mean, top albums), the album table and the name table.
 
-### 2.2 Splits [planned]
+### 2.2 Splits [built 6 Dec 2026]
 
 A split means **two moods running side by side**, far apart in the cube. Moving from one to the other is not a split, it's movement (§2.3).
 
-**When two streams count as split.** Two questions, both must say yes:
+**When two streams count as split** (streams as in §2.1). Two questions, both must say yes:
 
 1. **Far apart?** Each stream has a centre (the average of its plays). Look at how many of a stream's plays sit at least **1.0** away from the other stream's centre (a straight line through the cube: one full axis, or about 0.75 on two axes, or 0.6 on all three). For both streams:
    - at least **80 %** → a **clear split**;
@@ -101,14 +100,16 @@ A split means **two moods running side by side**, far apart in the cube. Moving 
    - in between, the required dense core shrinks smoothly from 25 % (at 50 %) to nothing (at 80 %).
 2. **At the same time?** Compare *when* each stream's plays happen. If both are spread over the same weeks (alternating daily, every few days or weekly all count), they ran in parallel. If one sits at the start and the other at the end, that's movement. Measured as the difference between the two time distributions (Kolmogorov–Smirnov, 0 = fully interleaved, 1 = one after the other): full credit up to 0.3, none from 0.6.
 
-Split strength = "far apart" × "at the same time". It's evaluated on rolling 4-week windows moved one week at a time, so a split that straddles a month boundary isn't cut in half.
+Split strength = "far apart" × "at the same time" (a muddy split starts at 0.3 strength, so it's always visible). Tested between neighbouring streams only, on a window around each epoch so a split that straddles a border isn't cut in half: a month plus one week on either side; a week plus one week before and two after (four weeks). Every play in the window goes to the nearest stream centre of the epoch.
 
 **How it looks.**
 - The **gap** between the two streams grows with the distance between their centres: small at 1.0, clearly wider at 1.5, capped.
-- A **clear split**: two clean banks with empty ground between them.
+- A **clear split**: two clean banks with an island between them. Two styles under test (toggle in the prototype): **black**, pitch black with a thin white shoreline along both banks, lightening toward a dark grey-brown (`#2e2620`) the muddier the split; and **sand**, dry pale sand (`#f8f0dd`) turning wetter and darker (up to `#d6c096`).
 - A **muddy split**: thin **rivulets** braid across the island between the streams, in blended colours, like a braided river. Their number and width come from the plays that sit between the two streams; their positions come from the seeded generator.
 
-**First reading (6 Dec 2026, monthly, 177 months with ≥ 100 plays):** 2 streams in 111 months, 3 in 37, 1 in 29. 49 months pass "far apart" at 50 %, 24 at 80 %. Of those 49, about 15 are clearly parallel in time (e.g. 2022-05, 2025-10, 2026-11) and about 8 are clearly movement (2012-10 and 2012-11: almost every play on its own side, but one after the other: a change of style, not a split).
+**As built (6 Dec 2026):** 29 of 212 months have a split (19 clear, 10 muddy), and 97 of 737 weeks. Gap (tripled 6 Dec 2026, so splits read as events and islands have room for rivulets): 30 px at distance 1.0, +120 px per 1.0 beyond, at most 108 px, never more than about twice the river's width. A split's gap is at least half its full width as soon as it exists, so muddy (weaker) splits stay visible. Rivulets: two to six per muddy gap, diagonal, clipped to the island, positions from a generator seeded with the epoch and the stream pair. The old braid lines for "scattered" months are gone.
+
+**First test run (before building, monthly, 177 months with ≥ 100 plays):** 2 streams in 111 months, 3 in 37, 1 in 29. 49 months pass "far apart" at 50 %, 24 at 80 %. Of those 49, about 15 are clearly parallel in time (e.g. 2022-05, 2025-10, 2026-11) and about 8 are clearly movement (2012-10 and 2012-11: almost every play on its own side, but one after the other: a change of style, not a split).
 
 ### 2.3 Movement and ponds [planned]
 
@@ -117,17 +118,20 @@ Split strength = "far apart" × "at the same time". It's evaluated on rolling 4-
 - **A pond:** within one mood, with many of the same artists, albums and tracks coming back, the river stops meandering. Its outer edges turn straight and clean, the surface goes still with only a soft sheen, and it may widen a little, like water that has settled.
 - Needs first: tuning the state thresholds (today 92 % of plays read as "fluid" and almost nothing as stuck).
 
-### 2.4 Turbulence [planned]
+### 2.4 Restlessness inside a stream [parked, 6 Dec 2026]
 
-How spread out the music *inside one stream* is: how evenly its plays spread over its sectors, and how far they scatter from its centre. One number from 0 (focused) to 1 (all over the place) per stream and epoch, lightly smoothed.
+Four attempts, all built and taken out again (screenshots, private: `Moodwave-data/graphics-testing/`):
 
-- **0:** smooth, laminar water; bands run parallel with clean crests.
-- **Medium:** band borders start to ripple; small eddies curl in at the edges.
-- **High:** strong swirls; colours fold into each other (marbling).
+1. **Ripples** on every band border, scaled by a turbulence measure (v072): visual noise.
+2. **Eddies** (small curls) at the borders of paired bands (not captured): interesting, but turbulence didn't read as a real thing.
+3. **Braids** (an inner split at 0.6; the two closest strands swapping places every other period; v077): the swapping rhythm was artificial and the crossings, squeezed into a single period, looked like spikes.
+4. **Inner flow** (behind a "Flow / Calm" toggle, off by default; v079): each period cut into time slices (months 4, weeks 3); where a stream had at least 35 plays per 7 days in a slice, its bands take that slice's mix (a substream needs 10 plays in the slice, else it keeps the period's share). Pure data, no invented motion, but at 18 px per month the weekly swings turn into steep walls and spikes, even merged into halves and damped 50 % toward the period's mix. Open lead: more room per month (36 px).
 
-Build order: ripples (band edges as polylines, displaced by a few seeded waves whose size follows turbulence; neighbouring bands share each edge so widths stay true), then eddies (small seeded curls of the neighbour's colour), then marbling (a flow-field warp, first on the band outlines, a WebGL version only if needed).
+Parked: not part of the River v1 cut. Come back only with a new idea.
 
-Turbulence and splits never compete: two compact moods far apart are a split; one smeared-out mood is turbulence.
+Thresholds agreed alongside: a day counts as listened from 10 plays, a week from **70** (the weekly view now needs 70 plays per week, was 10).
+
+What stays: the substream rule (§2.1). How a stream's inner restlessness should show is open.
 
 ### 2.5 Exploration [planned]
 
