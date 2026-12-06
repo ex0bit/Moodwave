@@ -32,14 +32,30 @@ Each archetype is one octant of the V-E-T cube, identified by the **signs** of t
 - **Melancholic Nostalgia and The Deep Void swapped octants** (names, examples and colors travel together): sad acoustic, folk and piano are tactile (− − −); a "void" is spacious and atmospheric (− − +). Dark ambient now sits with the Void. Slow doom and lo-fi (heavy, raw) moved to the tactile side.
 - **Industrial techno** moved from Aggressive Catharsis (T−) to Anxious Friction (T+); **ambient house** from Cozy Comfort (T−) to Dreamy Euphoria (T+).
 
-**Assignment by nearest centre (5 Dec 2026).** A play counts for the archetype whose **centre** is nearest, not for the octant its signs fall in. Each centre sits where the archetype's example genres (table above) actually sit on E and T (lexicon values, only genres inside the archetype's own quadrant), with V at ±0.5 by definition. Borders then fall halfway between real centres: an album that is dark and synthetic but barely energetic (E +0.08) is The Deep Void, not Anxious Friction. The centres are computed in the private builder (`Moodwave-data/lexicon/archetype_centers.csv`); the octant rule remains the fallback without them.
+**Assignment by octant (6 Dec 2026).** A play's family is its octant, by the signs of V, E, T. The archetypes are defined by their corners (±1 on every axis); an album that lands in the wrong octant is fixed by ear (album exceptions), never by moving borders. Energy means **intensity** (how hard the music pushes: voice, volume, drive), not danceability.
+
+**Names: 512 sectors (6 Dec 2026).** Each axis has 8 bins of 0.25, so each octant holds 4×4×4 sectors with a step per axis from 1 (next to zero) to 4 (at the edge). The sum of the three steps sets the tier: 3–4 **inner** (the middle sector and its three neighbours), 11–12 **outer** (the corner and its three neighbours), everything else **core**.
+
+| Octant | Inner | Core | Outer |
+|---|---|---|---|
+| − − − | Hazy Nostalgia | Melancholic Nostalgia | Sorrowful Nostalgia |
+| − − + | Enter The Void | The Deep Void | Beyond The Void |
+| − + − | Calm Catharsis | Defiant Catharsis | Relentless Catharsis |
+| − + + | Mellow Friction | Anxious Friction | Frantic Friction |
+| + − − | Vivid Serenity | Cozy Serenity | Velvet Serenity |
+| + − + | Bittersweet Euphoria | Dreamy Euphoria | Hypnotic Euphoria |
+| + + − | Cautious Adrenaline | Candid Adrenaline | Pure Adrenaline |
+| + + + | Reluctant Triumph | Resonant Triumph | Anthemic Triumph |
+
+Family nouns (Nostalgia, Void, Catharsis, Friction, Serenity, Euphoria, Adrenaline, Triumph) label the octant; legends show families, hovers show sector names.
 
 **INTERIM, remove before release: valence dead zone.** Plays with |V| < 0.05 count as neutral / ambivalent instead of bright or dark (`scripts/river/build_epochs.py --valence-deadzone`, recorded in the epoch file's meta). Reason: engine valence is unreliable until crowd ratings exist (parametrics §1.6). Once valence comes from the crowd, set it to 0 and delete the option.
 
 **Palette fixed 5 Dec 2026** (Jens, on the River prototype; background warm ochre `#efe2c4`). Archetypes are never mixed with each other across the whole cube: a period shows its top 2–3 archetypes as separate lanes (§2).
 
-**Colour slide (5 Dec 2026).** The eight palette colours are the cube's **corners**, the extremes of their octants. A position in between gets a colour by the trilinear blend of parametrics Eq. 18–20, computed in OKLab: per axis p = clamp(1/2 + s/(2·η)). Deep inside an octant only its own corner counts; within η of a wall the corner across that wall blends in, so a colour is only ever touched by its own octant and its three direct neighbours. η is a presentation setting (prototype default 0.45, slider 0.15–0.9). In the River, streams come from the **64 grid** (6 Dec 2026): each axis in four fixed bins (edges at −0.5, 0, +0.5; the archetype corners are the extremes at ±1), a play counting softly for the two nearest bins per axis. Per period, a watershed on the cell counts finds up to three **arms** (the most-played cells and their played neighbours; arms under 10 % merge into the nearest); arms are ordered by valence and named after the nearest archetype. Inside an arm, each band is one cell (at most 6, smaller cells folded into the nearest), as wide as its share and coloured from its mean position; bands run texture slowest (synthetic on top), then valence, then energy, as a snake, so neighbours look alike. Each band's top carries a soft lightness crest (+0.07 OKLab L) instead of separator lines. Epoch file: `arms` (share, mean, name) and `cells` per arm (cell, plays, mean, top albums), plus an album table.
-The **centre** has its own colour, a proper brown (`#6b4a2b`, prototype): music that hits neither valence, energy nor texture should look like it. Its weight is Π(1 − |s_i|/η), which is 1 at exactly 0/0/0 and 0 as soon as any one axis is η from zero, so the brown only appears near the very centre, never along a single wall.
+**Colour per sector (6 Dec 2026).** Each family's palette colour is its core colour, exactly at step 3/3/3. Per axis, the colour blends toward the octant across that axis's wall: step 1 by ~13 %, step 2 by ~5 %, steps 3 and 4 not at all (about 35 % in total at 1/1/1, which also takes 15 % of the brown centre `#6b4a2b`). Step 4 pushes outward: +6 % chroma per axis at the edge. Mixed in OKLab; all blend amounts scale with the "blend" slider (default 0.45 = the values above). Because the blend is per axis, wall sectors show which family they border.
+
+**River streams and bands (6 Dec 2026).** Streams are found on a coarser 64 grid (4 bins per axis, edges at −0.5, 0, +0.5, soft assignment), because 512 sectors are too sparse for a month: a watershed on the cell counts gives up to three arms (under 10 % merge into the nearest), ordered by valence and named after the sector of their mean. Inside an arm, each band is one of the 512 sectors (at most 6, smaller ones folded into the nearest), in one fixed colour, ordered texture slowest (synthetic on top), then valence, then energy, as a snake. Each band's top carries a soft lightness crest (+0.07 OKLab L) instead of separator lines. Epoch file: `arms` (share, mean, name), `cells` per arm (sector, plays, mean, top albums), the album table and the name table.
 
 Archetype names and colors are presentation choices; the AI reviews use the names too, so renaming one touches them as well.
 

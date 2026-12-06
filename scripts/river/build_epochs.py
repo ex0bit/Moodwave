@@ -91,22 +91,11 @@ def angle(a, b):
 ARCH = ["MN", "DV", "AC", "AF", "CC", "DE", "PA", "AT"]   # octants in (V,E,T) bit order 000..111 (rendering-spec §1)
 
 
-# archetype centres (Moodwave-data/lexicon/archetype_centers.csv, from each archetype's example genres): a play
-# belongs to the nearest centre, so borders sit halfway between real centres instead of at zero on every axis
-CENTERS = {}
-_cf = LEXICON / "archetype_centers.csv"
-if _cf.exists():
-    for _r in csv.DictReader(open(_cf, encoding="utf-8")):
-        CENTERS[_r["archetype"]] = (float(_r["v"]), float(_r["e"]), float(_r["t"]))
-
-
 def arch_of(s):
-    """The one archetype a play counts for: the nearest archetype centre (octant by signs if there are no centres),
-    or "N" (neutral) below the neutral cutoff (§6) or, interim, inside the valence dead zone."""
+    """The one archetype a play counts for: its octant by the signs of V, E, T (rendering-spec §1), or "N" (neutral)
+    below the neutral cutoff (§6) or, interim, inside the valence dead zone."""
     if norm3(s) < NEUTRAL_R or abs(s[0]) < args.valence_deadzone:
         return "N"
-    if CENTERS:
-        return min(CENTERS, key=lambda k: sum((s[i] - CENTERS[k][i]) ** 2 for i in range(3)))
     return ARCH[(4 if s[0] >= 0 else 0) + (2 if s[1] >= 0 else 0) + (1 if s[2] >= 0 else 0)]
 
 
@@ -238,6 +227,43 @@ for _g in range(64):
               if 0 <= a < 4 and 0 <= b < 4 and 0 <= c < 4 and (a, b, c) != (_i, _j, _k)]
 
 
+def hard64(s_):
+    b = [min(3, max(0, int((x + 1.0) / 0.5))) for x in s_]
+    return b[0] * 16 + b[1] * 4 + b[2]
+
+
+# ---- the 512 sectors: 8 bins of 0.25 per axis (index 0..7 from -1 to +1), sector = 64·iV + 8·iE + iT. Inside its
+# octant a sector has a step per axis from 1 (next to zero) to 4 (at the edge); the sum of the three steps sets the
+# name tier: 3-4 inner (the middle sector and its three neighbours), 11-12 outer (the corner and its three
+# neighbours), else core (rendering-spec §1).
+NAMES = {   # octant bits V,E,T (1 = positive): (inner, core, outer)
+    "000": ("Hazy Nostalgia", "Melancholic Nostalgia", "Sorrowful Nostalgia"),
+    "001": ("Enter The Void", "The Deep Void", "Beyond The Void"),
+    "010": ("Calm Catharsis", "Defiant Catharsis", "Relentless Catharsis"),
+    "011": ("Mellow Friction", "Anxious Friction", "Frantic Friction"),
+    "100": ("Vivid Serenity", "Cozy Serenity", "Velvet Serenity"),
+    "101": ("Bittersweet Euphoria", "Dreamy Euphoria", "Hypnotic Euphoria"),
+    "110": ("Cautious Adrenaline", "Candid Adrenaline", "Pure Adrenaline"),
+    "111": ("Reluctant Triumph", "Resonant Triumph", "Anthemic Triumph"),
+}
+
+
+def sector(s_):
+    b = [min(7, max(0, int((x + 1.0) / 0.25))) for x in s_]
+    return b[0] * 64 + b[1] * 8 + b[2]
+
+
+def sector_idx(q):
+    return (q // 64, q // 8 % 8, q % 8)
+
+
+def sector_name(q):
+    idx = sector_idx(q)
+    bits = "".join("1" if i >= 4 else "0" for i in idx)
+    steps = sum(i - 3 if i >= 4 else 4 - i for i in idx)
+    return NAMES[bits][0 if steps <= 4 else 2 if steps >= 11 else 1]
+
+
 def grid_arms(usable):
     W = defaultdict(float); V = defaultdict(lambda: [0.0, 0.0, 0.0]); ALB = defaultdict(Counter)
     for e in usable:
@@ -277,29 +303,40 @@ def grid_arms(usable):
         tgt = min(keep, key=lambda k_: sum((m[i] - mean_of(k_)[i]) ** 2 for i in range(3)))
         tgt.extend(cs)
     keep.sort(key=lambda cs: -mean_of(cs)[0])
+    # bands: the 512 sectors (8 bins of 0.25 per axis) of each arm's plays, counted hard; a play belongs to the arm
+    # of its own 64 cell (nearest arm by mean if that cell went unassigned)
+    arm_of64 = {g: n for n, cs in enumerate(keep) for g in cs}
+    means = [mean_of(cs) for cs in keep]
+    SW = [defaultdict(float) for _ in keep]; SV = [defaultdict(lambda: [0.0, 0.0, 0.0]) for _ in keep]
+    SA = [defaultdict(Counter) for _ in keep]
+    for e in usable:
+        s_ = e[1]
+        g = hard64(s_)
+        n = arm_of64.get(g)
+        if n is None:
+            n = min(range(len(keep)), key=lambda q: sum((s_[i] - means[q][i]) ** 2 for i in range(3)))
+        sc = sector(s_)
+        SW[n][sc] += 1; SA[n][sc][e[6]] += 1
+        for i in range(3): SV[n][sc][i] += s_[i]
     arms_out, cells_out = {}, {}
     for n, cs in enumerate(keep):
-        k = f"A{n}"; w = sum(W[g] for g in cs); m = mean_of(cs)
-        name = "N" if norm3(m) < NEUTRAL_R else min(CENTERS, key=lambda a: sum((m[i] - CENTERS[a][i]) ** 2 for i in range(3))) if CENTERS else arch_of(m)
-        arms_out[k] = [round(w / tot, 4), [round(x, 3) for x in m], name]
-        big = sorted([g for g in cs if W[g] >= CELL_MIN * w], key=lambda g: -W[g])[:CELL_MAX] or [max(cs, key=lambda g: W[g])]
-        for g in cs:                       # tiny cells fold into the nearest kept cell of the same arm
-            if g in big:
+        k = f"A{n}"; w = sum(W[g] for g in cs); m = means[n]
+        arms_out[k] = [round(w / tot, 4), [round(x, 3) for x in m], sector_name(sector(m)) if norm3(m) >= NEUTRAL_R else "N"]
+        sw, sv, sa = SW[n], SV[n], SA[n]
+        if not sw:
+            continue
+        sw_tot = sum(sw.values())
+        big = sorted([q for q in sw if sw[q] >= CELL_MIN * sw_tot], key=lambda q: -sw[q])[:CELL_MAX] or [max(sw, key=sw.get)]
+        for q in list(sw):                 # small sectors fold into the nearest kept sector of the same arm
+            if q in big:
                 continue
-            gi = (g // 16, g // 4 % 4, g % 4)
-            t = min(big, key=lambda h: sum((gi[i] - (h // 16, h // 4 % 4, h % 4)[i]) ** 2 for i in range(3)))
-            W[t] += W[g]; ALB[t].update(ALB[g])
-            for i in range(3): V[t][i] += V[g][i]
-        cells_out[k] = [[g, round(W[g], 2), [round(V[g][i] / W[g], 3) for i in range(3)],
-                         [[a_, round(c_, 1)] for a_, c_ in ALB[g].most_common(CELL_ALBUMS)]] for g in sorted(big)]
+            qi = sector_idx(q)
+            t = min(big, key=lambda h: sum((qi[i] - sector_idx(h)[i]) ** 2 for i in range(3)))
+            sw[t] += sw[q]; sa[t].update(sa[q])
+            for i in range(3): sv[t][i] += sv[q][i]
+        cells_out[k] = [[q, int(sw[q]), [round(sv[q][i] / sw[q], 3) for i in range(3)],
+                         [list(x) for x in sa[q].most_common(CELL_ALBUMS)]] for q in sorted(big)]
     return arms_out, cells_out
-
-
-def center_of(k):
-    if k in CENTERS:
-        return CENTERS[k]
-    i = ARCH.index(k)
-    return tuple(0.5 if i >> (2 - j) & 1 else -0.5 for j in range(3))
 
 
 def snapshot(evts, min_usable):
@@ -377,9 +414,9 @@ strand_tab = {str(i): [STRANDS[i]] for i in sorted(used)}   # names only: no per
 
 out = OUTPUT / "river" / f"epochs_{args.baseline}.json"
 out.parent.mkdir(parents=True, exist_ok=True)
-meta = {"baseline": args.baseline, "built": datetime.now(timezone.utc).isoformat(timespec="minutes"), "plays": len(plays),
+meta = {"names": NAMES, "baseline": args.baseline, "built": datetime.now(timezone.utc).isoformat(timespec="minutes"), "plays": len(plays),
         "unmatched_plays": missing, "valence_deadzone_interim": args.valence_deadzone,
-        "archetype_assignment": "nearest centre" if CENTERS else "octant", "min_month": args.min_month, "min_week": args.min_week,
+        "archetype_assignment": "octant (signs)", "min_month": args.min_month, "min_week": args.min_week,
         "archetypes": ARCH, "engine": "parametrics v5.6 §3-§7 (Python replay)"}
 out.write_text(json.dumps({"meta": meta, "albums": strand_tab, "months": month_out, "weeks": week_out}, separators=(",", ":")), encoding="utf-8")
 page = OUTPUT / "river" / "river.html"

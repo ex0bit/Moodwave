@@ -34,14 +34,15 @@ canvas{display:block}
 </header>
 <div id="wrap"><canvas id="c"></canvas></div>
 <div class="legend" id="legend"></div>
-<p class="note">The cube is cut into 64 small cells (four steps per axis: very dark, dark, bright, very bright; the same for calm–energetic and tactile–synthetic). Each period's music forms up to three streams: the most-played cells and the cells around them, ordered brightest on top and named after the nearest archetype. Inside a stream, each band is one cell, as wide as its share of the plays and coloured from where its music sits in the cube ("blend" sets how far colours reach across borders). The whole river rises in brighter periods and sinks in darker ones. Hover a band to see its albums. Faded stretches have too little data. Weekly only splits months whose every week has enough data.</p>
+<p class="note">The cube is cut into 512 sectors (eight steps of 0.25 per axis). Each period's music forms up to three streams (the most-played regions and what surrounds them), ordered brightest on top. Inside a stream, each band is one sector, as wide as its share of the plays. Colours: each family's colour sits in the core of its octant, gets more intense toward the outer edge, and blends toward the neighbouring family near each border, most of all near the very middle ("blend" sets how much). Names follow the same idea: inner, core and outer name per family (e.g. Reluctant, Resonant, Anthemic Triumph). The whole river rises in brighter periods and sinks in darker ones. Hover a band for its name and albums. Faded stretches have too little data.</p>
 <div id="tip"></div>
 <script>
 const DATA = /*__DATA__*/null;
 // streams = the period's arms in the 64 grid (A0 brightest, top), see build_epochs.py grid_arms
 const LANES = ["A0","A1","A2"];
-const ARCH = {AT:["Anthemic Triumph","#8f8cf2"], PA:["Pure Adrenaline","#f8741f"], DE:["Dreamy Euphoria","#8a2be2"], CC:["Cozy Comfort","#eab63a"],
-              MN:["Melancholic Nostalgia","#23409e"], DV:["The Deep Void","#4b4f59"], AC:["Aggressive Catharsis","#ff1820"], AF:["Anxious Friction","#39e05a"]};
+// families (octants by sign); the colour is the octant's core colour, names per sector come from DATA.meta.names
+const ARCH = {AT:["Triumph","#8f8cf2"], PA:["Adrenaline","#f8741f"], DE:["Euphoria","#8a2be2"], CC:["Serenity","#eab63a"],
+              MN:["Nostalgia","#23409e"], DV:["Void","#4b4f59"], AC:["Catharsis","#ff1820"], AF:["Friction","#39e05a"]};
 const STATE = {fluid:"moving", rigidity:"stuck", fractionation:"scattered", neutral:"not enough data"};
 const MONTH_W = 18, H = 380, MID = H/2, MAXW = 150, LIFT = 110, MIN_SHARE = 0.10, MAX_LANES = 3;
 const cv = document.getElementById("c"), ctx = cv.getContext("2d"), tip = document.getElementById("tip");
@@ -61,22 +62,32 @@ function toLab(hex){ const [r,g,b] = [1,3,5].map(i=>lin(parseInt(hex.slice(i,i+2
 function fromLab([L,a,b]){ const l=(L+0.3963377774*a+0.2158037573*b)**3, m=(L-0.1055613458*a-0.0638541728*b)**3, s=(L-0.0894841775*a-1.2914855480*b)**3;
   return [4.0767416621*l-3.3077115913*m+0.2309699292*s, -1.2684380046*l+2.6097574011*m-0.3413193965*s, -0.0041960863*l-0.7034186147*m+1.7076147010*s].map(unlin).map(Math.round); }
 const LAB = {}; for(const [bits,k] of Object.entries(CORNER)) LAB[bits] = toLab(ARCH[k][1]);
-// The centre of the cube (neither bright nor dark, calm nor energetic, tactile nor synthetic) gets its own
-// colour: proper brown. Its weight is Π(1 − |s_i|/η): 1 at exactly 0/0/0, 0 as soon as any one axis is η
-// away from zero, so the brown only ever shows near the very centre, never along a single wall.
+// ---- 512 sector colours (rendering-spec §1). Sector = 8 bins of 0.25 per axis; inside its octant each axis has a
+// step from 1 (next to zero) to 4 (at the edge). Per axis the colour blends toward the octant across that axis's
+// wall: step 1 strongly, step 2 a little, steps 3-4 not at all, so 3/3/3 is exactly the palette colour, 1/1/1
+// blends most (~35 % at the default slider, plus a touch of the brown centre) and wall sectors show which side
+// they border. Step 4 pushes outward: more chroma per axis at the edge. "blend" scales all blend amounts.
 const CENTER = ["#6b4a2b", "Neither (centre)"];
 const LAB_C = toLab(CENTER[0]);
-function cubeColor(v){
-  const p = v.map(x=>Math.max(0, Math.min(1, 0.5 + x/(2*BLEND))));
+const STEP_BLEND = {1: 0.134, 2: 0.053, 3: 0, 4: 0}, PUSH = 0.06, BROWN_111 = 0.15;
+const sectorOf = v => v.map(x=>Math.min(7, Math.max(0, Math.floor((x+1)/0.25))));
+let colCache = new Map();
+function sectorColor(idx){
+  const key = idx.join(",");
+  if(colCache.has(key)) return colCache.get(key);
+  const own = idx.map(i=>i>=4 ? "1" : "0"), step = idx.map(i=>i>=4 ? i-3 : 4-i), sc = BLEND/0.45;
+  const p = step.map(st=>1 - Math.min(0.5, STEP_BLEND[st]*sc));           // weight on the own side per axis
   let out = [0,0,0];
   for(const bits of Object.keys(CORNER)){
-    const w = [0,1,2].reduce((t,i)=>t*(bits[i]==="1" ? p[i] : 1-p[i]), 1);
+    const w = [0,1,2].reduce((t,i)=>t*(bits[i]===own[i] ? p[i] : 1-p[i]), 1);
     if(w) out = out.map((c,i)=>c + w*LAB[bits][i]);
   }
-  const wc = v.reduce((t,x)=>t*Math.max(0, 1 - Math.abs(x)/BLEND), 1);
-  if(wc) out = out.map((c,i)=>(1-wc)*c + wc*LAB_C[i]);
-  return `rgb(${fromLab(out)})`;
+  if(step.every(st=>st===1)){ const wb = Math.min(0.5, BROWN_111*sc); out = out.map((c,i)=>(1-wb)*c + wb*LAB_C[i]); }
+  const n4 = step.filter(st=>st===4).length;
+  if(n4){ const f = 1 + PUSH*n4; out = [out[0], out[1]*f, out[2]*f]; }
+  const col = `rgb(${fromLab(out)})`; colCache.set(key, col); return col;
 }
+const cubeColor = v => sectorColor(sectorOf(v));
 const domState = e => Object.entries(e.states||{}).sort((a,b)=>b[1]-a[1])[0]?.[0] || "neutral";
 
 function lanesOf(e){                       // arm shares (small arms are already merged into the kept ones)
@@ -85,7 +96,7 @@ function lanesOf(e){                       // arm shares (small arms are already
   return out;
 }
 const armVec = (p,k) => ((p.s.e.arms||{})[k]||[])[1];
-const armName = (p,k) => { const n = ((p.s.e.arms||{})[k]||[])[2]; return n && ARCH[n] ? ARCH[n][0] : "Neither (centre)"; };
+const armName = (p,k) => { const n = ((p.s.e.arms||{})[k]||[])[2]; return n && n!=="N" ? n : "Neither (centre)"; };
 function build(){
   segs = []; let x = 0;
   const weeksBy = {}; for(const w of DATA.weeks) (weeksBy[w.month] ||= []).push(w);
@@ -116,13 +127,15 @@ function seg(xa, xb, xc, ya, yb, yc){          // quadratic piece through the mi
 // Order top to bottom changes one axis at a time (brighter half on top), so neighbouring bands look alike.
 // At a period border the mix is the height-weighted blend of both periods, so bands taper instead of jumping.
 const ALBUMS = DATA.albums || {};
-// order through the 64 cells: texture changes slowest (synthetic on top, tactile below), then valence, then energy,
-// as a snake, so each step moves one bin on one axis and neighbouring bands look alike
-const ORDER = (()=>{ const o=[]; [3,2,1,0].forEach((k,kk)=>{ const is = kk%2 ? [0,1,2,3] : [3,2,1,0];
-  is.forEach((i,ii)=>{ const js = (kk*4+ii)%2 ? [0,1,2,3] : [3,2,1,0]; js.forEach(j=>o.push(i*16+j*4+k)); }); }); return o; })();
+// order through the 512 sectors: texture changes slowest (synthetic on top), then valence, then energy, as a snake,
+// so each step moves one bin on one axis and neighbouring bands look alike
+const ORDER = (()=>{ const o=[], d=[7,6,5,4,3,2,1,0], u=[0,1,2,3,4,5,6,7];
+  d.forEach((k,kk)=>{ (kk%2 ? u : d).forEach((i,ii)=>{ ((kk*8+ii)%2 ? u : d).forEach(j=>o.push(i*64+j*8+k)); }); }); return o; })();
 const RANK = Object.fromEntries(ORDER.map((c,i)=>[c,i]));
-const BINW = [["very dark","dark","bright","very bright"],["very calm","calm","energetic","very energetic"],["very tactile","tactile","synthetic","very synthetic"]];
-const CELL_WORDS = g => [BINW[0][g>>4], BINW[1][(g>>2)&3], BINW[2][g&3]].join(" · ");
+const NAMES = (DATA.meta||{}).names || {};
+function sectorName(q){ const idx=[q>>6,(q>>3)&7,q&7], bits=idx.map(i=>i>=4?"1":"0").join(""), st=idx.reduce((t,i)=>t+(i>=4?i-3:4-i),0);
+  return (NAMES[bits]||["?","?","?"])[st<=4 ? 0 : st>=11 ? 2 : 1]; }
+const CELL_WORDS = q => sectorName(q);
 function cellsOf(p, k){ return p.lanes[k] ? ((p.s.e.cells||{})[k]||[]) : []; }
 function fracs(p, k){
   const lst = cellsOf(p,k), tot = lst.reduce((t,x)=>t+x[1],0);
@@ -141,6 +154,8 @@ function mixFr(p, q, k){
   return out;
 }
 const CREST = 0.07;                           // lightness lift along the top of each band (OKLab L), the "wave crest"
+function crestOf(col){ const m = col.match(/\d+/g).map(Number);
+  const lab = toLab("#"+m.map(x=>x.toString(16).padStart(2,"0")).join("")); lab[0] = Math.min(1, lab[0]+CREST); return `rgb(${fromLab(lab)})`; }
 function crestColor(v){ const m = cubeColor(v).match(/\d+/g).map(Number); 
   const lab = toLab("#"+m.map(x=>x.toString(16).padStart(2,"0")).join("")); lab[0] = Math.min(1, lab[0]+CREST); return `rgb(${fromLab(lab)})`; }
 function drawCells(k, a, b, c, xa, xc){
@@ -157,13 +172,12 @@ function drawCells(k, a, b, c, xa, xc){
     const path = ()=>{ ctx.beginPath(); ctx.moveTo(xa,lt); ctx.quadraticCurveTo(b.x,mt,xc,rt);
       ctx.lineTo(xc,rb); ctx.quadraticCurveTo(b.x,mb,xa,lb); ctx.closePath(); };
     path();
-    const gr = ctx.createLinearGradient(xa,0,xc,0);
-    gr.addColorStop(0, cubeColor(mid(va,vb))); gr.addColorStop(0.5, cubeColor(vb)); gr.addColorStop(1, cubeColor(mid(vb,vc)));
-    ctx.fillStyle = gr; ctx.fill();
+    const col = sectorColor([id>>6,(id>>3)&7,id&7]);   // a band is one sector: one fixed colour, no seams
+    ctx.fillStyle = col; ctx.fill();
     // crest: the top of the band a little lighter, fading down into it. Drawn as a few thin layers that follow the
     // band's own curve (thickness from the band height at both borders and the middle), so it runs on seamlessly
     // from period to period instead of stepping at the borders. No line, only lightness.
-    const cA = crestColor(mid(va,vb)), cB = crestColor(vb), cC = crestColor(mid(vb,vc));
+    const cA = crestOf(col), cB = cA, cC = cA;
     const th = (t,b_)=>Math.min((b_-t)*0.45, 7);
     const dl = th(lt,lb), dm = th(mt,mb), dr = th(rt,rb);
     if(Math.max(dl,dm,dr) > 0.6){
@@ -225,8 +239,8 @@ function laneAlbums(p, y){
   const cell = cellsOf(p,k).find(x=>x[0]===c), tot = cellsOf(p,k).reduce((t,x)=>t+x[1],0);
   const esc = t => t.replace(/[&<>]/g, ch=>({"&":"&amp;","<":"&lt;",">":"&gt;"})[ch]);
   return `<div style="margin-top:6px;padding-top:6px;border-top:1px solid var(--line)">`+
-    `<span style="font-weight:600">Stream near ${armName(p,k)} · ${Math.round(100*(p.lanes[k]||0))}%</span>`+
-    `<br><i style="background:${cubeColor(cell[2])}"></i>${CELL_WORDS(c)} · ${Math.round(100*cell[1]/tot)}% of the stream`+
+    `<span style="font-weight:600">Stream: ${armName(p,k)} · ${Math.round(100*(p.lanes[k]||0))}%</span>`+
+    `<br><i style="background:${sectorColor([c>>6,(c>>3)&7,c&7])}"></i>${CELL_WORDS(c)} · ${Math.round(100*cell[1]/tot)}% of the stream`+
     cell[3].map(([id,n])=>`<br>${esc((ALBUMS[id]||["?"])[0])} · ${Math.round(n)}`).join("")+`</div>`;
 }
 cv.addEventListener("mousemove", ev=>{
@@ -246,7 +260,7 @@ document.getElementById("gran").onclick = e=>{ const g=e.target.dataset?.g; if(!
   document.querySelectorAll("#gran button").forEach(b=>b.classList.toggle("on", b.dataset.g===g)); draw(); };
 document.getElementById("legend").innerHTML = Object.keys(ARCH).map(k=>`<span><i style="background:${ARCH[k][1]}"></i>${ARCH[k][0]}</span>`).join("")
   + `<span><i style="background:${CENTER[0]}"></i>${CENTER[1]}</span>`;
-document.getElementById("blend").oninput = e=>{ BLEND = +e.target.value; document.getElementById("bv").textContent = BLEND.toFixed(2);
+document.getElementById("blend").oninput = e=>{ BLEND = +e.target.value; colCache = new Map(); document.getElementById("bv").textContent = BLEND.toFixed(2);
   const sl = document.getElementById("wrap").scrollLeft; draw(); document.getElementById("wrap").scrollLeft = sl; };
 draw();
 document.getElementById("wrap").scrollLeft = 1e9;
