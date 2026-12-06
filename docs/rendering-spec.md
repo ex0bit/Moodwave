@@ -122,10 +122,10 @@ Split strength = "far apart" × "at the same time" (a muddy split starts at 0.3 
 
 Four attempts, all built and taken out again (screenshots, private: `Moodwave-data/graphics-testing/`):
 
-1. **Ripples** on every band border, scaled by a turbulence measure (v072): visual noise.
+1. **Ripples** on every band border, scaled by a turbulence measure (river-v0.7.2): visual noise.
 2. **Eddies** (small curls) at the borders of paired bands (not captured): interesting, but turbulence didn't read as a real thing.
-3. **Braids** (an inner split at 0.6; the two closest strands swapping places every other period; v077): the swapping rhythm was artificial and the crossings, squeezed into a single period, looked like spikes.
-4. **Inner flow** (behind a "Flow / Calm" toggle, off by default; v079): each period cut into time slices (months 4, weeks 3); where a stream had at least 35 plays per 7 days in a slice, its bands take that slice's mix (a substream needs 10 plays in the slice, else it keeps the period's share). Pure data, no invented motion, but at 18 px per month the weekly swings turn into steep walls and spikes, even merged into halves and damped 50 % toward the period's mix. Open lead: more room per month (36 px).
+3. **Braids** (an inner split at 0.6; the two closest strands swapping places every other period; river-v0.7.7): the swapping rhythm was artificial and the crossings, squeezed into a single period, looked like spikes.
+4. **Inner flow** (behind a "Flow / Calm" toggle, off by default; river-v0.7.9): each period cut into time slices (months 4, weeks 3); where a stream had at least 35 plays per 7 days in a slice, its bands take that slice's mix (a substream needs 10 plays in the slice, else it keeps the period's share). Pure data, no invented motion, but at 18 px per month the weekly swings turn into steep walls and spikes, even merged into halves and damped 50 % toward the period's mix. Open lead: more room per month (36 px).
 
 Parked: not part of the River v1 cut. Come back only with a new idea.
 
