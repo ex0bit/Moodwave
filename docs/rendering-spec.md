@@ -68,7 +68,7 @@ Your listening history as a river: one glance should tell you where you were in 
 
 | What you see | What it means | Comes from |
 |---|---|---|
-| The river flows top to bottom, now at the bottom | time; scroll up to go back | epochs (months, or weeks where every week has enough data) [built horizontally; vertical planned] |
+| The river flows top to bottom, now at the bottom | time; scroll up to go back | epochs (months, or weeks where every week has enough data) [built horizontally; stays horizontal until the visuals are final, then vertical] |
 | Width | how much you listened | plays per epoch [built] |
 | Streams and their bands | where in the cube your music sat | 64-grid arms, 512 sectors (§2.1) [built] |
 | Colours | which family, how deep, which neighbour it borders | sector colours (§1) [built] |
