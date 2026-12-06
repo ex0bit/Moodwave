@@ -216,6 +216,83 @@ def week_key(uts):
 
 
 CELL_ALBUMS = 6
+# ---- the 64 grid: each axis in four bins (edges at -0.5, 0, +0.5), cell g = 16·iV + 4·iE + iT (i = 0..3, low to
+# high). A play counts softly for the two nearest bins per axis (linear between bin centres -0.75, -0.25, 0.25,
+# 0.75), so a play near a border is shared instead of flipping. Arms: watershed on the lightly smoothed cell
+# landscape (every cell joins its highest higher neighbour, a cell without one starts a new arm); arms below
+# ARM_MIN of the plays, and any beyond ARM_MAX, merge into the nearest kept arm. Kept arms are named after the
+# nearest archetype centre and ordered by valence (A0 = brightest).
+ARM_MIN, ARM_MAX, CELL_MIN, CELL_MAX = 0.10, 3, 0.01, 6
+
+
+def soft_bins(x):
+    u = max(0.0, min(3.0, (x + 1.0) / 0.5 - 0.5))
+    lo = min(2, int(u)); f = u - lo
+    return ((lo, 1 - f), (lo + 1, f))
+
+
+NB = {}
+for _g in range(64):
+    _i, _j, _k = _g // 16, _g // 4 % 4, _g % 4
+    NB[_g] = [(a * 16 + b * 4 + c) for a in range(_i - 1, _i + 2) for b in range(_j - 1, _j + 2) for c in range(_k - 1, _k + 2)
+              if 0 <= a < 4 and 0 <= b < 4 and 0 <= c < 4 and (a, b, c) != (_i, _j, _k)]
+
+
+def grid_arms(usable):
+    W = defaultdict(float); V = defaultdict(lambda: [0.0, 0.0, 0.0]); ALB = defaultdict(Counter)
+    for e in usable:
+        s_ = e[1]
+        for bi, wi in soft_bins(s_[0]):
+            for bj, wj in soft_bins(s_[1]):
+                for bk, wk in soft_bins(s_[2]):
+                    w = wi * wj * wk
+                    if w <= 1e-9:
+                        continue
+                    g = bi * 16 + bj * 4 + bk
+                    W[g] += w; ALB[g][e[6]] += w
+                    for i in range(3): V[g][i] += w * s_[i]
+    if not W:
+        return {}, {}
+    S = {g: W[g] + 0.3 * sum(W.get(n, 0.0) for n in NB[g] if abs(n - g) in (1, 4, 16)) for g in W}
+    arm_of, peaks = {}, []
+    for g in sorted(W, key=lambda g: -S[g]):
+        up = [n for n in NB[g] if n in arm_of and S[n] > S[g]]
+        if up:
+            arm_of[g] = arm_of[max(up, key=lambda n: S[n])]
+        else:
+            arm_of[g] = len(peaks); peaks.append(g)
+    arms = defaultdict(list)
+    for g, a in arm_of.items():
+        arms[a].append(g)
+    tot = sum(W.values())
+    def mean_of(cells):
+        w = sum(W[g] for g in cells); return [sum(V[g][i] for g in cells) / w for i in range(3)]
+    ranked = sorted(arms.values(), key=lambda cs: -sum(W[g] for g in cs))
+    keep = [cs for cs in ranked[:ARM_MAX] if sum(W[g] for g in cs) >= ARM_MIN * tot] or ranked[:1]
+    keep = [list(cs) for cs in keep]
+    for cs in ranked:
+        if any(cs is k_ or cs == k_ for k_ in keep):
+            continue
+        m = mean_of(cs)
+        tgt = min(keep, key=lambda k_: sum((m[i] - mean_of(k_)[i]) ** 2 for i in range(3)))
+        tgt.extend(cs)
+    keep.sort(key=lambda cs: -mean_of(cs)[0])
+    arms_out, cells_out = {}, {}
+    for n, cs in enumerate(keep):
+        k = f"A{n}"; w = sum(W[g] for g in cs); m = mean_of(cs)
+        name = "N" if norm3(m) < NEUTRAL_R else min(CENTERS, key=lambda a: sum((m[i] - CENTERS[a][i]) ** 2 for i in range(3))) if CENTERS else arch_of(m)
+        arms_out[k] = [round(w / tot, 4), [round(x, 3) for x in m], name]
+        big = sorted([g for g in cs if W[g] >= CELL_MIN * w], key=lambda g: -W[g])[:CELL_MAX] or [max(cs, key=lambda g: W[g])]
+        for g in cs:                       # tiny cells fold into the nearest kept cell of the same arm
+            if g in big:
+                continue
+            gi = (g // 16, g // 4 % 4, g % 4)
+            t = min(big, key=lambda h: sum((gi[i] - (h // 16, h // 4 % 4, h % 4)[i]) ** 2 for i in range(3)))
+            W[t] += W[g]; ALB[t].update(ALB[g])
+            for i in range(3): V[t][i] += V[g][i]
+        cells_out[k] = [[g, round(W[g], 2), [round(V[g][i] / W[g], 3) for i in range(3)],
+                         [[a_, round(c_, 1)] for a_, c_ in ALB[g].most_common(CELL_ALBUMS)]] for g in sorted(big)]
+    return arms_out, cells_out
 
 
 def center_of(k):
@@ -249,18 +326,7 @@ def snapshot(evts, min_usable):
             if k != "N":
                 a_ = acc[k]; a_[0] += e[1][0]; a_[1] += e[1][1]; a_[2] += e[1][2]; a_[3] += 1
         out["arch_v"] = {k: [round(a_[i] / a_[3], 3) for i in range(3)] for k, a_ in acc.items()}
-        # sub-cells per lane: the archetype's region split in 8 by whether a play sits above or below the
-        # archetype's centre on V, E, T (cell index = 4·[V above] + 2·[E above] + [T above]). Entry per cell:
-        # [cell, plays, mean [v, e, t] of those plays, [[album id, plays], ... top CELL_ALBUMS]]
-        per = defaultdict(lambda: defaultdict(lambda: [0.0, 0.0, 0.0, 0, Counter()]))
-        for e in usable:
-            k = arch_of(e[1])
-            if k != "N":
-                c_ = center_of(k)
-                cell = (4 if e[1][0] >= c_[0] else 0) + (2 if e[1][1] >= c_[1] else 0) + (1 if e[1][2] >= c_[2] else 0)
-                a_ = per[k][cell]; a_[0] += e[1][0]; a_[1] += e[1][1]; a_[2] += e[1][2]; a_[3] += 1; a_[4][e[6]] += 1
-        out["cells"] = {k: [[cell, a_[3], [round(a_[i] / a_[3], 3) for i in range(3)], [list(x) for x in a_[4].most_common(CELL_ALBUMS)]]
-                            for cell, a_ in sorted(cells.items())] for k, cells in per.items()}
+        out["arms"], out["cells"] = grid_arms(usable)
         ang = [(e[3], e[4]) for e in usable if e[3] is not None]
         wsum = sum(w for _, w in ang)
         out["rms"] = round(math.sqrt(sum(w * a * a for a, w in ang) / wsum), 3) if wsum > EPS else None
