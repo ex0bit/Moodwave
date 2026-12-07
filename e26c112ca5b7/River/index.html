@@ -91,45 +91,53 @@ const gapOf = (v, w) => Math.min((30 + 78*Math.max(0, 1 - v[1]/0.33)) * (0.5 + 0
 // ---- smoothing (drawing only): every value is averaged over neighbouring readings with a bell curve, never across a
 // pause. Width, stream shares, hill shares, hill summits (their colours) and split gaps are smoothed; a split only
 // gets an island if it lasts SPLIT_MIN readings.
-function smoothSeries(n, valueAt, sigma){            // valueAt(i) -> number or null (pause); returns smoothed array
-  const out = new Array(n).fill(null);
-  if(sigma <= 0){ for(let i=0;i<n;i++) out[i] = valueAt(i); return out; }
-  const R = Math.ceil(3*sigma), wts = []; for(let d=-R; d<=R; d++) wts.push(Math.exp(-(d*d)/(2*sigma*sigma)));
-  for(let i=0;i<n;i++){
-    if(STEPS[i].pause){ continue; }
-    let t = 0, ws = 0;
-    for(let d=-R; d<=R; d++){ const j = i+d; if(j<0 || j>=n) continue;
-      // stop at pauses: only the contiguous run around i counts
-      if(STEPS[j].pause){ if(d<0){ t = 0; ws = 0; continue; } else break; }
-      const v = valueAt(j); if(v==null) continue; t += wts[d+R]*v; ws += wts[d+R]; }
-    out[i] = ws ? t/ws : null;
+// The raw series are read from the data once (RAW); a slider move only re-runs the averaging, and each series only
+// over the readings where it exists (plus the bell's reach).
+const NS = STEPS.length, SEG0 = new Int32Array(NS), SEG1 = new Int32Array(NS);   // first / last reading of each run between pauses
+for(let i=0;i<NS;i++) SEG0[i] = STEPS[i].pause ? i+1 : (i && !STEPS[i-1].pause ? SEG0[i-1] : i);
+for(let i=NS-1;i>=0;i--) SEG1[i] = STEPS[i].pause ? i-1 : (i<NS-1 && !STEPS[i+1].pause ? SEG1[i+1] : i);
+function smoothArr(arr, sigma, lo=0, hi=NS-1){       // arr: Float64Array, NaN = no value; returns Float64Array (NaN outside)
+  const out = new Float64Array(NS).fill(NaN); lo = Math.max(0, lo); hi = Math.min(NS-1, hi);
+  if(sigma <= 0){ for(let i=lo;i<=hi;i++) if(!STEPS[i].pause) out[i] = arr[i]; return out; }
+  const R = Math.ceil(3*sigma), wts = new Float64Array(2*R+1); for(let d=-R; d<=R; d++) wts[d+R] = Math.exp(-(d*d)/(2*sigma*sigma));
+  for(let i=lo;i<=hi;i++){
+    if(STEPS[i].pause) continue;
+    const j0 = Math.max(SEG0[i], i-R), j1 = Math.min(SEG1[i], i+R); let t = 0, ws = 0;
+    for(let j=j0;j<=j1;j++){ const v = arr[j]; if(v !== v) continue; const wt = wts[j-i+R]; t += wt*v; ws += wt; }
+    if(ws) out[i] = t/ws;
   }
   return out;
 }
-function build(){
-  const n = STEPS.length, sg = SMOOTH;
-  const wRaw = STEPS.map(s=>s.pause ? 0 : 3 + (MAXW-3)*Math.sqrt(perDay(s)/maxPD));
-  const wS = smoothSeries(n, i=>wRaw[i], sg);
-  // stream shares
-  const share = {}; for(const k of LANES) share[k] = smoothSeries(n, i=>STEPS[i].pause ? null : ((STEPS[i].streams||{})[k]||[0])[0], sg);
-  // hills: share within the whole reading, summit weighted by plays
-  const hillIds = {}; for(const s of STEPS) for(const [k,l] of Object.entries(s.hills||{})) for(const h of l) (hillIds[k] ||= new Set()).add(h[0]);
-  const hs = {}, hv = {};
-  for(const [k,set] of Object.entries(hillIds)) for(const id of set){
-    const at = i => { const s = STEPS[i]; if(s.pause) return null; const h = ((s.hills||{})[k]||[]).find(x=>x[0]===id); return h ? h[1]/s.plays : 0; };
-    hs[k+"/"+id] = smoothSeries(n, at, sg);
-    hv[k+"/"+id] = [0,1,2].map(d=>smoothSeries(n, i=>{ const s = STEPS[i]; if(s.pause) return null; const h = ((s.hills||{})[k]||[]).find(x=>x[0]===id); return h ? h[2][d] : null; }, Math.max(sg, 1)));
-  }
-  // splits: only runs of at least SPLIT_MIN readings count; gap and mud are smoothed (0 where there is no split)
+const RAW = (()=>{
+  const nanArr = () => new Float64Array(NS).fill(NaN);
+  const wRaw = new Float64Array(NS); STEPS.forEach((s,i)=>wRaw[i] = s.pause ? 0 : 3 + (MAXW-3)*Math.sqrt(perDay(s)/maxPD));
+  const lanes = {};                                  // stream id -> {share, lo, hi}
+  const hills = {};                                  // stream id -> [{id, share, v:[3 arrays], lo, hi}]
+  const hmap = {};
+  STEPS.forEach((s,i)=>{ if(s.pause) return;
+    for(const [k,a] of Object.entries(s.streams||{})){ const L = (lanes[k] ||= {share:new Float64Array(NS), lo:i, hi:i}); L.share[i] = a[0]; L.hi = i; }
+    for(const [k,l] of Object.entries(s.hills||{})) for(const h of l){ const key = k+"/"+h[0];
+      let H = hmap[key]; if(!H){ H = hmap[key] = {id:h[0], share:new Float64Array(NS), v:[nanArr(),nanArr(),nanArr()], lo:i, hi:i}; (hills[k] ||= []).push(H); }
+      H.share[i] = h[1]/s.plays; for(let d=0;d<3;d++) H.v[d][i] = h[2][d]; H.hi = i; } });
+  for(let i=0;i<NS;i++) if(STEPS[i].pause){ for(const L of Object.values(lanes)) L.share[i] = NaN; for(const H of Object.values(hmap)) H.share[i] = NaN; }
+  // splits: only runs of at least SPLIT_MIN readings count
   const runs = {}; STEPS.forEach((s,i)=>{ for(const key of Object.keys(s.splits||{})){ const [a,b] = key.split("|"); const kk = [a,b].sort((u,v)=>SRANK[u]-SRANK[v]).join("|");
     const r = (runs[kk] ||= []); const last = r[r.length-1]; if(last && last[1]===i-1) last[1] = i; else r.push([i,i]); } });
-  const longOK = {}; for(const [kk,r] of Object.entries(runs)) for(const [a,b] of r) if(b-a+1 >= SPLIT_MIN) for(let i=a;i<=b;i++) (longOK[kk] ||= new Set()).add(i);
-  const gapS = {}, mudS = {};
-  for(const kk of Object.keys(longOK)){
-    const [a,b] = kk.split("|");
-    gapS[kk] = smoothSeries(n, i=>{ if(STEPS[i].pause) return null; if(!longOK[kk].has(i)) return 0; const v = splitOf(STEPS[i], a, b); return gapOf(v, wRaw[i]); }, sg);
-    mudS[kk] = smoothSeries(n, i=>{ if(STEPS[i].pause || !longOK[kk].has(i)) return null; return splitOf(STEPS[i], a, b)[2]; }, sg);
-  }
+  const splits = {};
+  for(const [kk,r] of Object.entries(runs)){ const long = r.filter(([a,b])=>b-a+1 >= SPLIT_MIN); if(!long.length) continue;
+    const [a,b] = kk.split("|"), gap = new Float64Array(NS), mud = nanArr();
+    for(let i=0;i<NS;i++) if(STEPS[i].pause) gap[i] = NaN;
+    for(const [p,q] of long) for(let i=p;i<=q;i++){ const v = splitOf(STEPS[i], a, b); gap[i] = gapOf(v, wRaw[i]); mud[i] = v[2]; }
+    splits[kk] = {gap, mud, lo:long[0][0], hi:long[long.length-1][1]}; }
+  return {wRaw, lanes, hills, splits};
+})();
+function build(){
+  const n = NS, sg = SMOOTH, R = Math.ceil(3*Math.max(sg,1)), wRaw = RAW.wRaw;
+  const wS = smoothArr(wRaw, sg);
+  const share = {}; for(const [k,L] of Object.entries(RAW.lanes)) share[k] = smoothArr(L.share, sg, L.lo-R, L.hi+R);
+  const hl = {}; for(const [k,list] of Object.entries(RAW.hills)) hl[k] = list.map(H=>({id:H.id, lo:H.lo-R, hi:H.hi+R,
+    share:smoothArr(H.share, sg, H.lo-R, H.hi+R), v:H.v.map(a=>smoothArr(a, Math.max(sg,1), H.lo-R, H.hi+R))}));
+  const gapS = {}, mudS = {}; for(const [kk,S] of Object.entries(RAW.splits)){ gapS[kk] = smoothArr(S.gap, sg, S.lo-R, S.hi+R); mudS[kk] = smoothArr(S.mud, sg, S.lo-R, S.hi+R); }
   // meander and ponds from settledness (rendering-spec §2.3)
   const sc = STEPS.map(s=>s.pause || s.settle==null ? null : s.settle);
   const pond = sc.map(v=>v!=null && v>=POND), move = sc.map(v=>v==null ? 0 : Math.max(0, Math.min(1, (POND-v)/POND)));
@@ -141,18 +149,18 @@ function build(){
     for(let j=i0;j<=i1;j++) off[j] = dir*amp*Math.sin(Math.PI*(j-i0+0.5)/len);
     dir = -dir; i0 = i1+1;
   }
-  const offS = smoothSeries(n, i=>off[i], Math.max(4, sg));
+  const offS = smoothArr(Float64Array.from(off), Math.max(4, sg));
   pts = STEPS.map((s,i)=>{
     if(s.pause) return {i, x:i*STEP_W, y:MID, w:0, lanes:{}, hills:{}, edges:Object.fromEntries(LANES.map(k=>[k,[MID,MID]])), gaps:[], s};
-    const w = wS[i] ?? wRaw[i];
-    const lanes = {}; let tot = 0; for(const k of LANES){ const v = share[k][i]||0; if(v > 0.002){ lanes[k] = v; tot += v; } }
+    const w = wS[i] === wS[i] ? wS[i] : wRaw[i];
+    const lanes = {}; let tot = 0; for(const k of LANES){ const v = share[k] ? share[k][i]||0 : 0; if(v > 0.002){ lanes[k] = v; tot += v; } }
     for(const k in lanes) lanes[k] /= tot;
     const hills = {};
-    for(const k of Object.keys(lanes)) for(const id of (hillIds[k]||[])){ const v = hs[k+"/"+id][i]||0; if(v > 0.002){
-      const sv = hv[k+"/"+id].map(a=>a[i]); (hills[k] ||= []).push([id, v, sv.every(x=>x!=null) ? sv : ((s.hills[k]||[]).find(x=>x[0]===id)||[0,0,[0,0,0]])[2]]); } }
+    for(const k of Object.keys(lanes)) for(const H of (hl[k]||[])){ if(i < H.lo || i > H.hi) continue; const v = H.share[i]||0; if(v > 0.002){
+      const sv = H.v.map(a=>a[i]); (hills[k] ||= []).push([H.id, v, sv.every(x=>x===x) ? sv : ((s.hills[k]||[]).find(x=>x[0]===H.id)||[0,0,[0,0,0]])[2]]); } }
     const present = LANES.filter(k=>lanes[k]>0), gaps = [];
-    for(let j=0;j<present.length-1;j++){ const kk = [present[j], present[j+1]].join("|"), g = (gapS[kk]||[])[i];
-      if(g && g > 1) gaps.push({after:present[j], before:present[j+1], key:kk, g, mud:(mudS[kk][i] ?? 0), str:1}); }
+    for(let j=0;j<present.length-1;j++){ const kk = [present[j], present[j+1]].join("|"), g = gapS[kk] ? gapS[kk][i] : 0;
+      if(g && g > 1) gaps.push({after:present[j], before:present[j+1], key:kk, g, mud:(mudS[kk][i] === mudS[kk][i] ? mudS[kk][i] : 0), str:1}); }
     const totW = w + gaps.reduce((t,g)=>t+g.g,0), y = MID + (offS[i]||0), edges = {};
     let top = y - totW/2;
     for(const k of LANES){ const h = (lanes[k]||0)*w; edges[k] = [top, top+h]; top += h; const g = gaps.find(g=>g.after===k); if(g) top += g.g; }
@@ -277,8 +285,10 @@ cv.addEventListener("mousemove", ev=>{
 cv.addEventListener("mouseleave", ()=>tip.style.display="none");
 document.getElementById("legend").innerHTML = Object.keys(ARCH).map(k=>`<span><i style="background:${ARCH[k][1]}"></i>${ARCH[k][0]}</span>`).join("")
   + `<span><i style="background:${CENTER}"></i>Neither (centre)</span>`;
+let smPending = false;
 document.getElementById("sm").oninput = e=>{ SMOOTH = +e.target.value; document.getElementById("smv").textContent = SMOOTH;
-  const sl = document.getElementById("wrap").scrollLeft; draw(); document.getElementById("wrap").scrollLeft = sl; };
+  if(smPending) return; smPending = true;
+  requestAnimationFrame(()=>{ smPending = false; const sl = document.getElementById("wrap").scrollLeft; draw(); document.getElementById("wrap").scrollLeft = sl; }); };
 document.querySelectorAll("#isl button").forEach(bt=>bt.onclick=()=>{ ISLAND = bt.dataset.i;
   document.querySelectorAll("#isl button").forEach(x=>x.classList.toggle("on", x===bt));
   const sl = document.getElementById("wrap").scrollLeft; draw(); document.getElementById("wrap").scrollLeft = sl; });
