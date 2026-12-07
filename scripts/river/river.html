@@ -28,6 +28,7 @@ canvas{display:block}
 <body>
 <header>
   <h1>Moodwave · River</h1>
+  <label class="stat">smoothing <input type="range" id="sm" min="0" max="12" step="0.25" value="5" style="vertical-align:middle"> <span id="smv">5</span></label>
   <div class="seg" id="isl"><button data-i="black" class="on">Black islands</button><button data-i="sand">Sand</button></div>
   <span class="stat" id="stat"></span>
 </header>
@@ -37,6 +38,8 @@ canvas{display:block}
 <div id="tip"></div>
 <script>
 const DATA = /*__DATA__*/null;
+if(!DATA){ document.body.insertAdjacentHTML("afterbegin", '<p style="margin:20px;padding:12px 16px;background:#fff3;border:1px solid var(--line);border-radius:8px">This is the empty template. Run <code>scripts/river/build_epochs.py</code> and open <code>Output/river/river.html</code>, which has your listening in it.</p>');
+  throw new Error("River template without data: open Output/river/river.html instead"); }
 // ---- palette: the eight corners (nudged 7 Dec 2026) and the brown centre; colour by gravity wells (rendering-spec §1)
 const ARCH = {AT:["Triumph","#9c98fe"], PA:["Adrenaline","#fe670a"], DE:["Euphoria","#9203fb"], CC:["Serenity","#fbca70"],
               MN:["Nostalgia","#02258d"], DV:["Void","#373c46"], AC:["Catharsis","#dd0023"], AF:["Friction","#01e816"]};
@@ -81,65 +84,175 @@ const POND = 0.75, BEND_MAX = 25, BEND_PX = 108;
 const STEPS = DATA.steps, SRANK = DATA.ranks.s, HRANK = DATA.ranks.h;
 const LANES = Object.keys(SRANK).sort((a,b)=>SRANK[a]-SRANK[b]);
 const cv = document.getElementById("c"), ctx = cv.getContext("2d"), tip = document.getElementById("tip");
-let pts = [], ISLAND = "black";
+let pts = [], ISLAND = "black", SMOOTH = 5;   // SMOOTH: bell-curve width in readings (1 reading = 2 days); 0 = raw
+const SPLIT_MIN = 7;                           // an island needs the split to last 7 readings (2 weeks)
 const perDay = s => s.pause ? 0 : s.plays / s.days;
 const maxPD = Math.max(...STEPS.map(perDay));
 const splitOf = (s, a, b) => { const sp = s.splits||{}; return sp[a+"|"+b] || sp[b+"|"+a]; };
 const gapOf = (v, w) => Math.min((30 + 78*Math.max(0, 1 - v[1]/0.33)) * (0.5 + 0.5*v[0]), 1.8*w + 18);
+// ---- smoothing (drawing only): every value is averaged over neighbouring readings with a bell curve, never across a
+// pause. Width, stream shares, hill shares, hill summits (their colours) and split gaps are smoothed; a split only
+// gets an island if it lasts SPLIT_MIN readings.
+// The raw series are read from the data once (RAW); a slider move only re-runs the averaging, and each series only
+// over the readings where it exists (plus the bell's reach).
+const NS = STEPS.length, SEG0 = new Int32Array(NS), SEG1 = new Int32Array(NS);   // first / last reading of each run between pauses
+for(let i=0;i<NS;i++) SEG0[i] = STEPS[i].pause ? i+1 : (i && !STEPS[i-1].pause ? SEG0[i-1] : i);
+for(let i=NS-1;i>=0;i--) SEG1[i] = STEPS[i].pause ? i-1 : (i<NS-1 && !STEPS[i+1].pause ? SEG1[i+1] : i);
+function smoothArr(arr, sigma, lo=0, hi=NS-1){       // arr: Float64Array, NaN = no value; returns Float64Array (NaN outside)
+  const out = new Float64Array(NS).fill(NaN); lo = Math.max(0, lo); hi = Math.min(NS-1, hi);
+  if(sigma <= 0){ for(let i=lo;i<=hi;i++) if(!STEPS[i].pause) out[i] = arr[i]; return out; }
+  const R = Math.ceil(3*sigma), wts = new Float64Array(2*R+1); for(let d=-R; d<=R; d++) wts[d+R] = Math.exp(-(d*d)/(2*sigma*sigma));
+  for(let i=lo;i<=hi;i++){
+    if(STEPS[i].pause) continue;
+    const j0 = Math.max(SEG0[i], i-R), j1 = Math.min(SEG1[i], i+R); let t = 0, ws = 0;
+    for(let j=j0;j<=j1;j++){ const v = arr[j]; if(v !== v) continue; const wt = wts[j-i+R]; t += wt*v; ws += wt; }
+    if(ws) out[i] = t/ws;
+  }
+  return out;
+}
+const RAW = (()=>{
+  const nanArr = () => new Float64Array(NS).fill(NaN);
+  const wRaw = new Float64Array(NS); STEPS.forEach((s,i)=>wRaw[i] = s.pause ? 0 : 3 + (MAXW-3)*Math.sqrt(perDay(s)/maxPD));
+  // A hill is one series over time even when it changes stream (a split, or a stream handing over its identity):
+  // its share is smoothed as one, and at every reading it sits in the stream it really belongs to there.
+  // Smoothing stream shares separately made a hill fade out of one stream while fading into another,
+  // so the same music crossed the river diagonally.
+  const hills = {};                                  // hill id -> {id, share, v:[3 arrays], lane:[stream id per reading], lo, hi}
+  STEPS.forEach((s,i)=>{ if(s.pause) return;
+    for(const [k,l] of Object.entries(s.hills||{})) for(const h of l){
+      let H = hills[h[0]]; if(!H) H = hills[h[0]] = {id:h[0], share:new Float64Array(NS), v:[nanArr(),nanArr(),nanArr()], lane:new Array(NS).fill(null), lo:i, hi:i};
+      H.share[i] = h[1]/s.plays; for(let d=0;d<3;d++) H.v[d][i] = h[2][d]; H.lane[i] = k; H.hi = i; } });
+  for(const H of Object.values(hills)){
+    for(let i=0;i<NS;i++) if(STEPS[i].pause) H.share[i] = NaN;
+    // readings where the hill is absent take the stream of its nearest reading in the same run (left wins a tie)
+    const L = H.lane.slice();
+    for(let i=0;i<NS;i++){ if(L[i] || STEPS[i].pause) continue; let best = null;
+      for(let d=1; i-d>=SEG0[i] || i+d<=SEG1[i]; d++){ if(i-d>=SEG0[i] && H.lane[i-d]){ best = H.lane[i-d]; break; } if(i+d<=SEG1[i] && H.lane[i+d]){ best = H.lane[i+d]; break; } }
+      L[i] = best; }
+    H.lane = L; }
+  // Place in the stack ("look at the picture"): hills are placed one life at a time, in the order they start flowing.
+  // A new hill tries every slot between the hills flowing at that moment (and both edges) and takes the one where
+  // the river moves least over its life: the sum of every band's sideways movement (weighted by its width), plus a
+  // penalty for each extra place where two streams' hills interleave (an island needs them side by side). It then
+  // keeps that place for its life. A hill away for more than KEY_GAP readings starts a new life.
+  // Measured on lightly smoothed shares (3 readings), so the order does not change with the slider.
+  const KEY_GAP = 7, TAIL = 9, WIN = 90, MIX_PX = 25;
+  const W3 = smoothArr(wRaw, 3);
+  const HL = Object.values(hills);
+  for(const H of HL){ H.s3 = smoothArr(H.share, 3, H.lo-TAIL, H.hi+TAIL); H.key = new Float64Array(NS).fill(NaN); }
+  const lives = [], open = new Map(); let seen = 0;
+  STEPS.forEach((s,i)=>{ if(s.pause) return; seen++;
+    for(const [id,L] of open) if(seen - L.seen > KEY_GAP){ lives.push(L); open.delete(id); }
+    for(const H of HL) if(H.share[i] > 0){ const L = open.get(H.id); if(L){ L.b = i; L.seen = seen; } else open.set(H.id, {H, a:i, b:i, seen}); } });
+  for(const L of open.values()) lives.push(L);
+  lives.sort((x,y)=>x.a-y.a || (y.H.share[y.a]-x.H.share[x.a]));
+  const cover = Array.from({length:NS}, ()=>[]);
+  const frac = (L,i) => { const v = L.H.s3[i]; return v === v && v > 0.002 ? v : 0; };
+  const lane = (L,i) => L.H.lane[i];
+  function cost(L, key, i0, i1){
+    let c = 0, prev = null;
+    for(let i=i0;i<=i1;i++){ if(STEPS[i].pause){ prev = null; continue; }
+      const items = cover[i].filter(p=>frac(p,i) > 0); if(frac(L,i) > 0) items.push({...L, key});
+      items.sort((x,y)=>x.key-y.key); const tot = items.reduce((t,p)=>t+frac(p,i),0) || 1, w = W3[i] === W3[i] ? W3[i] : 0;
+      const cen = new Map(); let y = -w/2; for(const p of items){ const hgt = frac(p,i)/tot*w; cen.set(p.H.id, [y + hgt/2, hgt]); y += hgt; }
+      if(prev) for(const [id,[yc,hgt]] of cen){ const q = prev.get(id); if(q) c += Math.abs(yc - q[0]) * (hgt + q[1]) / 2; }
+      const ks = new Set(items.map(p=>lane(p,i))); let ch = 0; for(let j=1;j<items.length;j++) if(lane(items[j],i) !== lane(items[j-1],i)) ch++;
+      c += Math.max(0, ch - (ks.size-1)) * MIX_PX;
+      prev = cen; }
+    return c;
+  }
+  for(const L of lives){
+    const i0 = Math.max(SEG0[L.a], L.a - TAIL), i1 = Math.min(NS-1, L.b + TAIL, L.a + WIN);
+    const here = [...new Map(cover[L.a].map(p=>[p.key,p])).values()].sort((x,y)=>x.key-y.key);
+    const slots = here.length ? [here[0].key - 1, ...here.slice(1).map((p,j)=>(here[j].key + p.key)/2), here[here.length-1].key + 1] : [0];
+    let best = slots[0], bc = Infinity;
+    for(const k of slots){ const c = cost(L, k, i0, i1); if(c < bc - 1e-9){ bc = c; best = k; } }
+    L.key = best;
+    for(let i=Math.max(SEG0[L.a], L.a-TAIL); i<=Math.min(SEG1[L.b] ?? L.b, L.b+TAIL); i++){ if(i<0 || i>=NS || STEPS[i].pause) continue;
+      cover[i].push(L); if(!(L.H.key[i] === L.H.key[i]) || (i>=L.a && i<=L.b)) L.H.key[i] = best; }
+  }
+  for(const H of HL){ let k = NaN; for(let i=0;i<NS;i++){ if(H.key[i]===H.key[i]) k = H.key[i]; else if(k===k) H.key[i] = k; }
+    const first = H.key.findIndex(x=>x===x); if(first > 0) for(let i=0;i<first;i++) H.key[i] = H.key[first]; }
+  // splits: only runs of at least SPLIT_MIN readings count
+  const runs = {}; STEPS.forEach((s,i)=>{ for(const key of Object.keys(s.splits||{})){ const [a,b] = key.split("|"); const kk = [a,b].sort((u,v)=>SRANK[u]-SRANK[v]).join("|");
+    const r = (runs[kk] ||= []); const last = r[r.length-1]; if(last && last[1]===i-1) last[1] = i; else r.push([i,i]); } });
+  const splits = {};
+  for(const [kk,r] of Object.entries(runs)){ const long = r.filter(([a,b])=>b-a+1 >= SPLIT_MIN); if(!long.length) continue;
+    const [a,b] = kk.split("|"), gap = new Float64Array(NS), mud = nanArr();
+    for(let i=0;i<NS;i++) if(STEPS[i].pause) gap[i] = NaN;
+    for(const [p,q] of long) for(let i=p;i<=q;i++){ const v = splitOf(STEPS[i], a, b); gap[i] = gapOf(v, wRaw[i]); mud[i] = v[2]; }
+    splits[kk] = {gap, mud, lo:long[0][0], hi:long[long.length-1][1]}; }
+  return {wRaw, hills: Object.values(hills), splits};
+})();
 function build(){
-  const raw = STEPS.map(s=>({w: s.pause ? 0 : 3 + (MAXW-3)*Math.sqrt(perDay(s)/maxPD)}));
+  const n = NS, sg = SMOOTH, R = Math.ceil(3*Math.max(sg,1)), wRaw = RAW.wRaw;
+  const wS = smoothArr(wRaw, sg);
+  const hl = RAW.hills.map(H=>({id:H.id, lane:H.lane, key:H.key, lo:H.lo-R, hi:H.hi+R,
+    share:smoothArr(H.share, sg, H.lo-R, H.hi+R), v:H.v.map(a=>smoothArr(a, Math.max(sg,1), H.lo-R, H.hi+R))}));
+  const gapS = {}, mudS = {}; for(const [kk,S] of Object.entries(RAW.splits)){ gapS[kk] = smoothArr(S.gap, sg, S.lo-R, S.hi+R); mudS[kk] = smoothArr(S.mud, sg, S.lo-R, S.hi+R); }
   // meander and ponds from settledness (rendering-spec §2.3)
   const sc = STEPS.map(s=>s.pause || s.settle==null ? null : s.settle);
   const pond = sc.map(v=>v!=null && v>=POND), move = sc.map(v=>v==null ? 0 : Math.max(0, Math.min(1, (POND-v)/POND)));
   const off = STEPS.map(()=>0); let dir = 1, i0 = 0;
-  while(i0 < STEPS.length){
+  while(i0 < n){
     if(sc[i0]==null || pond[i0]){ i0++; continue; }
-    let i1 = i0; while(i1+1 < STEPS.length && sc[i1+1]!=null && !pond[i1+1] && (i1+1-i0)*STEP_W <= BEND_PX) i1++;
+    let i1 = i0; while(i1+1 < n && sc[i1+1]!=null && !pond[i1+1] && (i1+1-i0)*STEP_W <= BEND_PX) i1++;
     const amp = BEND_MAX * move.slice(i0,i1+1).reduce((t,v)=>t+v,0)/(i1-i0+1), len = (i1-i0+1);
     for(let j=i0;j<=i1;j++) off[j] = dir*amp*Math.sin(Math.PI*(j-i0+0.5)/len);
     dir = -dir; i0 = i1+1;
   }
-  const offS = off.map((v,i)=>{ let t=0, n=0; for(let j=i-4;j<=i+4;j++) if(off[j]!=null){ t+=off[j]; n++; } return t/n; });
-  for(let i=0;i<raw.length;i++) if(pond[i]){ let t=0, n=0; for(let j=i-3;j<=i+3;j++) if(pond[j]){ t+=raw[j].w; n++; } raw[i].ws = t/n; }
-  for(const r of raw) if(r.ws!=null) r.w = r.ws;
+  const offS = smoothArr(Float64Array.from(off), Math.max(4, sg));
+  // One stack for the whole river: every hill keeps its place (inside out, see RAW) whichever stream it belongs to, so nothing
+  // jumps or slides across when streams split, merge or hand over. A split opens an island between the hills of its
+  // two streams; where the hills of the two streams interleave, at the first boundary between them.
+  const HR = id => HRANK[id] ?? 0;
   pts = STEPS.map((s,i)=>{
-    const lanes = {}; for(const [k,a] of Object.entries(s.streams||{})) lanes[k] = a[0];
-    const present = LANES.filter(k=>lanes[k]>0), gaps = [];
-    for(let j=0;j<present.length-1;j++){ const v = splitOf(s, present[j], present[j+1]);
-      if(v) gaps.push({after:present[j], before:present[j+1], key:present[j]+"|"+present[j+1], g:gapOf(v, raw[i].w), mud:v[2], str:v[0]}); }
-    const tot = raw[i].w + gaps.reduce((t,g)=>t+g.g,0), y = MID + offS[i], edges = {};
-    let top = y - tot/2;
-    for(const k of LANES){ const h = (lanes[k]||0)*raw[i].w; edges[k] = [top, top+h]; top += h;
-      const g = gaps.find(g=>g.after===k); if(g) top += g.g; }
-    return {i, x: i*STEP_W, y, w: raw[i].w, lanes, edges, gaps, s};
+    if(s.pause) return {i, x:i*STEP_W, y:MID, w:0, lanes:{}, order:[], he:new Map(), gaps:[], s};
+    const w = wS[i] === wS[i] ? wS[i] : wRaw[i];
+    const order = []; const lanes = {}; let tot = 0;
+    for(const H of hl){ if(i < H.lo || i > H.hi) continue; const v = H.share[i]||0, k = H.lane[i]; if(!(v > 0.002) || !k) continue;
+      const sv = H.v.map(a=>a[i]); order.push({id:H.id, k, v, key:H.key[i], sum: sv.every(x=>x===x) ? sv : [0,0,0]}); lanes[k] = (lanes[k]||0) + v; tot += v; }
+    order.sort((a,b)=>a.key-b.key || HR(a.id)-HR(b.id));
+    for(const h of order) h.f = h.v/tot; for(const k in lanes) lanes[k] /= tot;
+    return {i, x:i*STEP_W, w, lanes, order, he:new Map(), gaps:[], s, off: offS[i]||0};
   });
-  return STEPS.length*STEP_W;
-}
-// ---- bands (hills) inside a stream; order = hill ranks (a hill keeps its place)
-const hillsOf = (p,k) => p.lanes[k] ? ((p.s.hills||{})[k]||[]) : [];
-function fracs(p,k){ const l = hillsOf(p,k), t = l.reduce((s,x)=>s+x[1],0); return new Map(t ? l.map(x=>[x[0], x[1]/t]) : []); }
-function mixFr(p,q,k){ const hp = p.edges[k][1]-p.edges[k][0], hq = q.edges[k][1]-q.edges[k][0], fp = fracs(p,k), fq = fracs(q,k), o = new Map();
-  if(hp+hq<=0) return o; for(const id of new Set([...fp.keys(), ...fq.keys()])) o.set(id, (hp*(fp.get(id)||0) + hq*(fq.get(id)||0))/(hp+hq)); return o; }
-function stack(top, bot, f, ids){ const o = new Map(); let y = top; const h = bot-top; for(const id of ids){ const d = (f.get(id)||0)*h; o.set(id,[y,y+d]); y+=d; } return o; }
-const summitOf = (p,k,id) => { const h = hillsOf(p,k).find(x=>x[0]===id); return h ? h[2] : null; };
-function drawLane(k, a, b, c, xa, xc){
-  const ids = [...new Set([...hillsOf(a,k), ...hillsOf(b,k), ...hillsOf(c,k)].map(x=>x[0]))].sort((u,v)=>(HRANK[u]??0)-(HRANK[v]??0));
-  if(!ids.length) return;
-  const [at,ab]=a.edges[k], [bt,bb]=b.edges[k], [ct,cb]=c.edges[k], fb = fracs(b,k);
-  const L = stack((at+bt)/2, (ab+bb)/2, a===b ? fb : mixFr(a,b,k), ids), C = stack(bt, bb, fb, ids), R = stack((bt+ct)/2, (bb+cb)/2, c===b ? fb : mixFr(b,c,k), ids);
-  for(const id of ids){
-    const [lt,lb]=L.get(id), [mt,mb]=C.get(id), [rt,rb]=R.get(id);
-    if(lb-lt<0.05 && mb-mt<0.05 && rb-rt<0.05) continue;
-    const v = summitOf(b,k,id) || summitOf(a,k,id) || summitOf(c,k,id) || [0,0,0];
-    ctx.beginPath(); ctx.moveTo(xa,lt); ctx.quadraticCurveTo(b.x,mt,xc,rt); ctx.lineTo(xc,rb); ctx.quadraticCurveTo(b.x,mb,xa,lb); ctx.closePath();
-    ctx.fillStyle = cubeColor(v); ctx.fill();
-    const th = Math.min((mb-mt)*0.45, 7);
-    if(th > 0.6){ ctx.save(); ctx.fillStyle = crestOf(v);
-      for(const [f,al] of [[1,0.22],[0.66,0.26],[0.33,0.32]]){
-        ctx.beginPath(); ctx.moveTo(xa,lt); ctx.quadraticCurveTo(b.x,mt,xc,rt); ctx.lineTo(xc,rt+th*f); ctx.quadraticCurveTo(b.x,mt+th*f,xa,lt+th*f); ctx.closePath();
-        ctx.globalAlpha = al; ctx.fill(); }
-      ctx.restore(); }
+  // where each split's island sits: after which hill (found where the two streams meet, carried over while it fades)
+  for(const [kk,G] of Object.entries(gapS)){
+    const [a,b] = kk.split("|"), after = new Array(n).fill(null);
+    const has = (i,id) => pts[i].order.some((h,j)=>h.id===id && j < pts[i].order.length-1);
+    const meet = i => { const o = pts[i].order; for(let j=0;j<o.length-1;j++){ const u = o[j].k, l = o[j+1].k; if((u===a && l===b) || (u===b && l===a)) return o[j].id; } return null; };
+    // an island stays after the same hill for as long as that hill is there, so its shores never jump
+    // when that hill fades out, the island moves to the hill now in its place (nearest rank above), not elsewhere
+    const near = (i,id) => { const o = pts[i].order.slice(0,-1); if(!o.length) return null; const pr = pts[i-1].order.find(h=>h.id===id), r = pr ? pr.key : 0; let best = o[0].id;
+      for(const h of o) if(h.key <= r) best = h.id; return best; };
+    for(let i=0;i<n;i++){ if(STEPS[i].pause || !(G[i] > 1)) continue; const prev = i ? after[i-1] : null;
+      after[i] = prev ? (has(i, prev) ? prev : near(i, prev)) : meet(i); }
+    for(let i=n-2;i>=0;i--){ if(STEPS[i].pause || !(G[i] > 1) || !after[i+1]) continue; if(!after[i] || after[i]!==after[i+1] && has(i, after[i+1]) && !(i && after[i-1]===after[i])) { if(has(i, after[i+1])) after[i] = after[i+1]; } }
+    for(let i=0;i<n;i++) if(after[i]) pts[i].gaps.push({key:kk, after:after[i], g:G[i], mud:(mudS[kk][i] === mudS[kk][i] ? mudS[kk][i] : 0), a, b});
   }
+  for(const p of pts){ if(p.s.pause) continue;
+    const totW = p.w + p.gaps.reduce((t,g)=>t+g.g,0); p.y = MID + p.off; let top = p.y - totW/2;
+    for(let j=0;j<p.order.length;j++){ const h = p.order[j], hgt = h.f*p.w; p.he.set(h.id, [top, top+hgt]); top += hgt;
+      for(const g of p.gaps) if(g.after===h.id){ g.yt = top; g.yb = top + g.g; g.va = h.sum; g.vb = (p.order[j+1]||h).sum; top += g.g; } }
+  }
+  return n*STEP_W;
+}
+// ---- bands: one ribbon per hill, through the middle of its neighbours' edges
+function edgeAt(p, id, ref){ const e = p.he.get(id); if(e) return e; const t = ref[0]; return [t, t]; }   // absent: a thread at the same place
+const summitAt = (p,id) => { const h = p.order.find(x=>x.id===id); return h ? h.sum : null; };
+function drawHill(id, a, b, c, xa, xc){
+  const B = edgeAt(b, id, a.he.get(id) || c.he.get(id) || [MID,MID]), A = edgeAt(a, id, B), C = edgeAt(c, id, B);
+  const lt = (A[0]+B[0])/2, lb = (A[1]+B[1])/2, rt = (B[0]+C[0])/2, rb = (B[1]+C[1])/2, [mt,mb] = B;
+  if(lb-lt<0.05 && mb-mt<0.05 && rb-rt<0.05) return;
+  const v = summitAt(b,id) || summitAt(a,id) || summitAt(c,id) || [0,0,0];
+  ctx.beginPath(); ctx.moveTo(xa,lt); ctx.quadraticCurveTo(b.x,mt,xc,rt); ctx.lineTo(xc,rb); ctx.quadraticCurveTo(b.x,mb,xa,lb); ctx.closePath();
+  ctx.fillStyle = cubeColor(v); ctx.fill();
+  const th = Math.min((mb-mt)*0.45, 7);
+  if(th > 0.6){ ctx.save(); ctx.fillStyle = crestOf(v);
+    for(const [f,al] of [[1,0.22],[0.66,0.26],[0.33,0.32]]){
+      ctx.beginPath(); ctx.moveTo(xa,lt); ctx.quadraticCurveTo(b.x,mt,xc,rt); ctx.lineTo(xc,rt+th*f); ctx.quadraticCurveTo(b.x,mt+th*f,xa,lt+th*f); ctx.closePath();
+      ctx.globalAlpha = al; ctx.fill(); }
+    ctx.restore(); }
 }
 // ---- islands: one polygon per run of a split; black with a white shoreline (or sand), rivulets across muddy ones
 const SAND_DRY = toLab("#f8f0dd"), SAND_WET = toLab("#d6c096"), INK = toLab("#000000"), INK_MUD = toLab("#2e2620");
@@ -149,13 +262,13 @@ function drawIslands(){
   const runs = [];
   for(let i=0;i<pts.length;i++) for(const g of pts[i].gaps){
     const r = runs.find(r=>r.key===g.key && r.end===i-1);
-    if(r){ r.end = i; r.mud.push(g.mud); } else runs.push({key:g.key, up:g.after, lo:g.before, start:i, end:i, mud:[g.mud]});
+    if(r){ r.end = i; r.mud.push(g.mud); } else runs.push({key:g.key, start:i, end:i, mud:[g.mud]});
   }
   for(const r of runs){
     const s0 = Math.max(0, r.start-1), s1 = Math.min(pts.length-1, r.end+1), top = [], bot = [];
-    for(let i=s0;i<=s1;i++){ const p = pts[i], inside = i>=r.start && i<=r.end;
-      const u = p.edges[r.up][1], l = p.edges[r.lo][0]; const m = (u+l)/2;
-      top.push([p.x, inside ? u : m]); bot.push([p.x, inside ? l : m]); }
+    const gAt = i => pts[i].gaps.find(g=>g.key===r.key);
+    for(let i=s0;i<=s1;i++){ const p = pts[i], inside = i>=r.start && i<=r.end, g = gAt(inside ? i : (i < r.start ? r.start : r.end)), m = (g.yt+g.yb)/2;
+      top.push([p.x, inside ? g.yt : m]); bot.push([p.x, inside ? g.yb : m]); }
     const mud = r.mud.reduce((t,v)=>t+v,0)/r.mud.length;
     const path = ()=>{ ctx.beginPath(); ctx.moveTo(...top[0]); for(const q of top) ctx.lineTo(...q); for(let j=bot.length-1;j>=0;j--) ctx.lineTo(...bot[j]); ctx.closePath(); };
     const [c0,c1] = ISLAND === "black" ? [INK, INK_MUD] : [SAND_DRY, SAND_WET];
@@ -167,8 +280,8 @@ function drawIslands(){
       const rnd = seeded(r.key + STEPS[r.start].start), n = Math.max(1, Math.round((r.end-r.start+1)*mud/5));
       ctx.save(); path(); ctx.clip(); ctx.lineCap = "round";
       for(let q=0;q<n;q++){
-        const i = r.start + Math.floor(rnd()*(r.end-r.start+1)), p = pts[i], yt = p.edges[r.up][1], yb = p.edges[r.lo][0];
-        const va = (p.s.streams[r.up]||[])[1]||[0,0,0], vb = (p.s.streams[r.lo]||[])[1]||[0,0,0], t = 0.3+0.4*rnd();
+        const i = r.start + Math.floor(rnd()*(r.end-r.start+1)), p = pts[i], g = gAt(i), yt = g.yt, yb = g.yb;
+        const va = g.va, vb = g.vb, t = 0.3+0.4*rnd();
         ctx.strokeStyle = cubeColor(va.map((x,j)=>x*(1-t)+vb[j]*t)); ctx.lineWidth = 1.2 + 1.6*rnd();
         const dx = (rnd()<0.5?-1:1)*(6+12*rnd()), wv = (rnd()-0.5)*8;
         ctx.beginPath(); ctx.moveTo(p.x, yt-1); ctx.bezierCurveTo(p.x+wv, yt+(yb-yt)*0.35, p.x+dx-wv, yt+(yb-yt)*0.65, p.x+dx, yb+1); ctx.stroke();
@@ -180,7 +293,8 @@ function drawIslands(){
 function draw(){
   const total = build(), dpr = window.devicePixelRatio||1;
   cv.width = (total+40)*dpr; cv.height = (H+30)*dpr; cv.style.width = (total+40)+"px"; cv.style.height = (H+30)+"px";
-  ctx.setTransform(dpr,0,0,dpr,20,0); ctx.clearRect(-20,0,total+40,H+30);
+  ctx.setTransform(dpr,0,0,dpr,20*dpr,0);   // the 20 px left margin is in CSS pixels, so scale it too
+  ctx.clearRect(-20,0,total+40,H+30);
   const css = getComputedStyle(document.body);
   ctx.font = "11px -apple-system,Segoe UI,sans-serif";
   let lastYear = null;
@@ -194,11 +308,7 @@ function draw(){
       if(i % 3 === 0){ ctx.fillStyle = "rgba(120,100,70,.45)"; ctx.fillRect(b.x, MID-0.5, 1, 1); }
       continue;
     }
-    for(const k of LANES){
-      const [at,ab]=a.edges[k], [bt,bb]=b.edges[k], [ct,cb]=c.edges[k];
-      if(bb-bt<=0.01 && ab-at<=0.01 && cb-ct<=0.01) continue;
-      drawLane(k, a, b, c, xa, xc);
-    }
+    for(const id of new Set([...a.order, ...b.order, ...c.order].map(h=>h.id))) drawHill(id, a, b, c, xa, xc);
   }
   drawIslands();
   const act = STEPS.filter(s=>!s.pause);
@@ -210,16 +320,12 @@ function hover(p, y){
   let html = `<b>${s.start} – ${end}</b>${s.plays} plays over ${s.days} days`;
   if(s.settle!=null) html += `<br>Settledness ${Math.round(100*s.settle)} / 100${s.settle>=POND ? " (pond)" : ""}`;
   const ks = LANES.filter(k=>p.lanes[k]);
-  for(const k of ks){ const a = s.streams[k]; html += `<br><i style="background:${cubeColor(a[1])}"></i>${esc(a[2])} · ${Math.round(100*a[0])}%`; }
-  for(const g of p.gaps) html += `<br>${g.mud>0.5 ? "Muddy split" : "Split"} between ${esc(s.streams[g.after][2])} and ${esc(s.streams[g.before][2])}`;
-  const k = ks.find(k=>y>=p.edges[k][0] && y<=p.edges[k][1]);
-  if(k){
-    const ids = hillsOf(p,k).map(x=>x[0]).sort((u,v)=>(HRANK[u]??0)-(HRANK[v]??0)), C = stack(p.edges[k][0], p.edges[k][1], fracs(p,k), ids);
-    const id = ids.find(id=>{ const [t,b] = C.get(id); return y>=t && y<=b; }), h = hillsOf(p,k).find(x=>x[0]===id);
-    if(h){ const tot = hillsOf(p,k).reduce((t,x)=>t+x[1],0);
-      html += `<div style="margin-top:6px;padding-top:6px;border-top:1px solid var(--line)"><i style="background:${cubeColor(h[2])}"></i><span style="font-weight:600">${esc(nameOf(h[2]))}</span> · ${Math.round(100*h[1]/tot)}% of the stream`+
-        h[3].map(([a,n])=>`<br>${esc((ALBUMS[a]||["?"])[0])} · ${n}`).join("")+`</div>`; }
-  }
+  for(const k of ks){ const a = (s.streams||{})[k]; if(a) html += `<br><i style="background:${cubeColor(a[1])}"></i>${esc(a[2])} · ${Math.round(100*a[0])}%`; }
+  for(const g of p.gaps){ const A = (s.streams||{})[g.a], B = (s.streams||{})[g.b]; if(A && B) html += `<br>${g.mud>0.5 ? "Muddy split" : "Split"} between ${esc(A[2])} and ${esc(B[2])}`; }
+  const h = p.order.find(h=>{ const e = p.he.get(h.id); return y>=e[0] && y<=e[1]; });
+  if(h){ const tot = p.order.filter(x=>x.k===h.k).reduce((t,x)=>t+x.v,0), raw = ((s.hills||{})[h.k]||[]).find(x=>x[0]===h.id);
+    html += `<div style="margin-top:6px;padding-top:6px;border-top:1px solid var(--line)"><i style="background:${cubeColor(h.sum)}"></i><span style="font-weight:600">${esc(nameOf(h.sum))}</span> · ${Math.round(100*h.v/tot)}% of the stream`+
+      (raw ? raw[3].map(([a,n])=>`<br>${esc((ALBUMS[a]||["?"])[0])} · ${n}`).join("") : "")+`</div>`; }
   return html;
 }
 cv.addEventListener("mousemove", ev=>{
@@ -231,6 +337,11 @@ cv.addEventListener("mousemove", ev=>{
 cv.addEventListener("mouseleave", ()=>tip.style.display="none");
 document.getElementById("legend").innerHTML = Object.keys(ARCH).map(k=>`<span><i style="background:${ARCH[k][1]}"></i>${ARCH[k][0]}</span>`).join("")
   + `<span><i style="background:${CENTER}"></i>Neither (centre)</span>`;
+// the river follows the slider while dragging (at most one redraw per frame)
+let smPending = false;
+document.getElementById("sm").oninput = e=>{ SMOOTH = +e.target.value; document.getElementById("smv").textContent = SMOOTH;
+  if(smPending) return; smPending = true;
+  requestAnimationFrame(()=>{ smPending = false; const sl = document.getElementById("wrap").scrollLeft; draw(); document.getElementById("wrap").scrollLeft = sl; }); };
 document.querySelectorAll("#isl button").forEach(bt=>bt.onclick=()=>{ ISLAND = bt.dataset.i;
   document.querySelectorAll("#isl button").forEach(x=>x.classList.toggle("on", x===bt));
   const sl = document.getElementById("wrap").scrollLeft; draw(); document.getElementById("wrap").scrollLeft = sl; });

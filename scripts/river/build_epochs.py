@@ -740,36 +740,49 @@ def place(rank, key, others, near):
         rank[key] = float(len(rank)); return
     r0 = rank[near]; above = [rank[o] for o in others if rank[o] > r0]
     rank[key] = (r0 + min(above)) / 2 if above else r0 + 1.0
-for st in raw_steps:
-    if st.get("pause"):
-        continue
-    sids = []
-    for grp_ in st["streams"]:
-        votes = Counter()
-        for x in grp_:
-            if x in prev_of:
-                votes[prev_of[x]] += len(st["hills"][x]["ev"])
-        sids.append(votes.most_common(1)[0][0] if votes else None)
-    seen = set()
-    for i, s_ in enumerate(sids):                     # one stream id per stream; duplicates become new streams
-        if s_ is None or s_ in seen:
-            sids[i] = f"S{sid_next}"; sid_next += 1
-        seen.add(sids[i])
-    st["sids"] = sids
-    for i, grp_ in enumerate(st["streams"]):
-        for x in grp_:
-            prev_of[x] = sids[i]
-# the 2-week rule for streams: a stream living fewer than NEW_MIN_STEPS steps joins the stream it is best connected to
-slife = Counter(k for st in raw_steps if not st.get("pause") for k in st["sids"])
-for st in raw_steps:
-    if st.get("pause") or len(st["streams"]) < 2:
-        continue
-    keep = [i for i, k in enumerate(st["sids"]) if slife[k] >= NEW_MIN_STEPS] or [max(range(len(st["streams"])), key=lambda i: sum(len(st["hills"][x]["ev"]) for x in st["streams"][i]))]
-    for i in [i for i in range(len(st["streams"])) if i not in keep]:
-        j = max(keep, key=lambda j: max(st["valley"](st["mid"][a_], st["mid"][b_]) for a_ in st["streams"][i] for b_ in st["streams"][j]))
-        st["streams"][j] += st["streams"][i]; st["streams"][i] = []
-    st["sids"] = [k for i, k in enumerate(st["sids"]) if st["streams"][i]]
-    st["streams"] = [g_ for g_ in st["streams"] if g_]
+def assign_sids():
+    """Stream ids from the hills: every stream of the previous step hands its id to the stream that now holds most of
+    its music (a split: the bigger side keeps it, the other side is the new stream branching off; a merge: the merged
+    stream keeps the id of the bigger one). Only a stream holding none of an earlier stream's music is new."""
+    global sid_next
+    prev_of = {}
+    for st in raw_steps:
+        if st.get("pause"):
+            continue
+        mass = Counter()
+        for i, grp_ in enumerate(st["streams"]):
+            for x in grp_:
+                if x in prev_of:
+                    mass[(i, prev_of[x])] += len(st["hills"][x]["ev"])
+        sids, used = [None] * len(st["streams"]), set()
+        for (i, k), _ in sorted(mass.items(), key=lambda kv: -kv[1]):
+            if sids[i] is None and k not in used:
+                sids[i] = k; used.add(k)
+        for i in range(len(sids)):
+            if sids[i] is None:
+                sids[i] = f"S{sid_next}"; sid_next += 1
+        st["sids"] = sids
+        for i, grp_ in enumerate(st["streams"]):
+            for x in grp_:
+                prev_of[x] = sids[i]
+# the 2-week rule for streams: a stream living fewer than NEW_MIN_STEPS steps joins the stream it is best connected
+# to; ids are handed out again afterwards, so a folded stream never leaves a renamed one behind
+for _ in range(3):
+    assign_sids()
+    slife = Counter(k for st in raw_steps if not st.get("pause") for k in st["sids"])
+    folded = False
+    for st in raw_steps:
+        if st.get("pause") or len(st["streams"]) < 2:
+            continue
+        keep = [i for i, k in enumerate(st["sids"]) if slife[k] >= NEW_MIN_STEPS] or [max(range(len(st["streams"])), key=lambda i: sum(len(st["hills"][x]["ev"]) for x in st["streams"][i]))]
+        for i in [i for i in range(len(st["streams"])) if i not in keep]:
+            j = max(keep, key=lambda j: max(st["valley"](st["mid"][a_], st["mid"][b_]) for a_ in st["streams"][i] for b_ in st["streams"][j]))
+            st["streams"][j] += st["streams"][i]; st["streams"][i] = []; folded = True
+        st["sids"] = [k for i, k in enumerate(st["sids"]) if st["streams"][i]]
+        st["streams"] = [g_ for g_ in st["streams"] if g_]
+    if not folded:
+        break
+assign_sids()
 for st in raw_steps:
     if st.get("pause"):
         continue
