@@ -78,7 +78,7 @@ def lookup(artist, track):
 
 
 con = sqlite3.connect(f"file:{SCROBBLES_DB}?mode=ro", uri=True)
-plays = con.execute("SELECT uts, artist, track, album FROM scrobbles ORDER BY uts").fetchall()
+plays = con.execute("SELECT uts, artist, track, album FROM scrobbles ORDER BY uts, artist, track").fetchall()   # as the C# store
 con.close()
 
 

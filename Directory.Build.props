@@ -1,0 +1,9 @@
+<Project>
+  <!-- This repo uses SHA-256 commit ids (64 hex characters); .NET's built-in SourceLink only understands SHA-1 and
+       stops the build ("SourceRoot.RevisionId ... is not a valid commit hash"). The app isn't published as a package,
+       so SourceLink isn't needed: switch it and the git queries behind it off for every project in the repo. -->
+  <PropertyGroup>
+    <EnableSourceLink>false</EnableSourceLink>
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+  </PropertyGroup>
+</Project>

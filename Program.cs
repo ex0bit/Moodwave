@@ -105,6 +105,37 @@ if (args.Contains("--score"))
     return;
 }
 
+// -= River only: `dotnet run -- --river [--baseline product_v0.6d_ov]` =-
+// The River's readings (rendering-spec §2): both series (2 weeks every 2 days, monthly) from the stored scrobbles
+// and a scored baseline, in the same JSON shape as scripts/river/build_epochs.py, plus the page built from
+// scripts/river/river.html. Writes Output/river/river_csharp.json and river_csharp.html (compare with the Python
+// build: python3 scripts/river/compare_csharp.py).
+if (args.Contains("--river"))
+{
+    int bi = Array.IndexOf(args, "--baseline");
+    var baseline = bi >= 0 && bi + 1 < args.Length ? args[bi + 1] : "product_v0.6d_ov";
+    var root = Path.Combine(AppContext.BaseDirectory, "..", "..", "..");
+    var vectors = Path.Combine(root, "Output", "baselines", baseline, "track_vectors_merged.csv");
+    if (!File.Exists(vectors))
+    {
+        Console.WriteLine($"No baseline at {Path.GetFullPath(vectors)}.");
+        return;
+    }
+    var watch = System.Diagnostics.Stopwatch.StartNew();
+    var riverInput = Moodwave.River.RiverInput.Build(new ScrobbleStore(dbPath).GetAllChronological(), vectors);
+    var (riverJson, fine, monthly) = Moodwave.River.RiverOutput.Build(riverInput, baseline);
+    var riverDir = Path.Combine(root, "Output", "river");
+    Directory.CreateDirectory(riverDir);
+    File.WriteAllText(Path.Combine(riverDir, "river_csharp.json"), riverJson);
+    var template = File.ReadAllText(Path.Combine(root, "scripts", "river", "river.html"));
+    File.WriteAllText(Path.Combine(riverDir, "river_csharp.html"), Moodwave.River.RiverOutput.Page(template, riverJson));
+    int Active(List<Moodwave.River.StepOut> st) => st.Count(x => !x.Pause);
+    Console.WriteLine($"River: {riverInput.Plays:N0} plays ({riverInput.Unmatched:N0} without a score, {riverInput.Events.Count:N0} scored and not 0/0/0); " +
+                      $"{Active(fine.Steps)} readings every 2 days, {Active(monthly.Steps)} monthly; {watch.Elapsed.TotalSeconds:F1} s " +
+                      $"-> {Path.GetFullPath(Path.Combine(riverDir, "river_csharp.html"))}");
+    return;
+}
+
 var store = new ScrobbleStore(dbPath);
 var syncEngine = new ListenBrainzSync(
     new ListenBrainzClient(configData.ListenBrainz.User, configData.ListenBrainz.Token), store, new ListenBrainzParser());

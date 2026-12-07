@@ -88,6 +88,8 @@ Everything is **deterministic**: the same history always gives the same picture.
 
 ### 2.1 Readings [built 7 Dec 2026]
 
+**Two builds, one result (7 Dec 2026):** the readings, hills, identities, streams, splits and settledness (§2.1–§2.5) run in Python (`scripts/river/build_epochs.py`, the reference) and in C# (`River/`, `dotnet run -- --river`); both write the same JSON and must match exactly (`scripts/river/compare_csharp.py`). The drawing (§2.6) lives in the prototype page until the picture holds still.
+
 The River reads the history in overlapping windows, not calendar months:
 - **2 weeks** (default): every **2 days**, the 14 days from that day. A window with fewer than **140** scored plays (10 a day) is widened to 21, then 28 days; still fewer is a **pause**.
 - **Monthly** (toggle, for comparison): every **7 days**, a window of **6 weeks** (4 weeks plus a 1-week buffer on either side); a pause below **280** plays (10 a day over the 4 core weeks).

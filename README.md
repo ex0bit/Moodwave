@@ -11,7 +11,7 @@ Moodwave began as a Last.fm project: scrobbles for the history, Last.fm's commun
 * **Listening history:** [ListenBrainz](https://listenbrainz.org) (open, free API; it can import plays from Spotify), or the user's own data exports (Spotify's extended streaming history, a Last.fm GDPR export). Last.fm can come back later as one optional connector, through a central key.
 * **Mood scores:** **Discogs** genres and styles (CC0 dumps), linked through **MusicBrainz** IDs (CC0); from v1, **crowd ratings** (people placing albums on the axes by comparison) as the measure the engine is calibrated against. A frozen set of community tags is used **for research only** (developing and checking the engine), never shipped and never part of the product's scores.
 
-The whole history (104,000+ plays since 2005) moved to ListenBrainz without loss. Details: `docs/listenbrainz-migration.md`.
+The whole history (104,000+ plays since 2005) moved to ListenBrainz without loss. Details: [`docs/listenbrainz-migration.md`](docs/listenbrainz-migration.md).
 
 ## Core Design Principles
 
@@ -26,9 +26,9 @@ The whole history (104,000+ plays since 2005) moved to ListenBrainz without loss
 
 | File | Owns |
 |---|---|
-| `docs/rendering-spec.md` | The eight V-E-T archetypes and their colours, **The River** (analytical timeline) and **The Splash** (radial art). |
-| `docs/normalization.md` | Norm v1 and the Discogs match keys: how names become keys, identically on every platform. |
-| `docs/listenbrainz-migration.md` | The move from Last.fm to ListenBrainz for the listening history. |
+| [`docs/rendering-spec.md`](docs/rendering-spec.md) | The eight V-E-T archetypes and their colours, **The River** (analytical timeline) and **The Splash** (radial art). |
+| [`docs/normalization.md`](docs/normalization.md) | Norm v1 and the Discogs match keys: how names become keys, identically on every platform. |
+| [`docs/listenbrainz-migration.md`](docs/listenbrainz-migration.md) | The move from Last.fm to ListenBrainz for the listening history. |
 
 Plans, product and scoring specs live in the private Moodwave-data repo.
 
@@ -38,7 +38,7 @@ Two repos, side by side in the same parent folder:
 
 | Repo | Visibility | Holds |
 |---|---|---|
-| `Moodwave` (this one) | public | C# app and scorer, tests, `data/normalization`, `scripts/` (rating page, River, Norm v1 in Python), the docs above. `Output/` (git-ignored) holds personal data: scrobbles, baselines, the built rating page. |
+| `Moodwave` (this one) | public | C# app, scorer and River builder (`River/`), tests, `data/normalization`, `scripts/` (rating page, River, Norm v1 in Python), the docs above. `Output/` (git-ignored) holds personal data: scrobbles, baselines, the built rating page. |
 | `Moodwave-data` | private, always | `lexicon/` (lexicon, Discogs values, energy lanes, album exceptions), `research/` (the Python builder pipeline and proposals), `ratings/` (your placements and answers), `docs/` (specs, roadmap, backlog). |
 
 The C# build copies the lexicon from `../Moodwave-data/lexicon` (override: `dotnet build -p:MoodwaveData=...`); the Python pipeline finds the code repo as the sibling `Moodwave` (override: `MOODWAVE_CODE`), and `scripts/` finds Moodwave-data the same way (override: `MOODWAVE_DATA`). Without Moodwave-data the app builds, but the scorer and its golden tests have no lexicon.
