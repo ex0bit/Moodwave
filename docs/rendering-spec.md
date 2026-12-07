@@ -111,12 +111,21 @@ Split strength = "far apart" × "at the same time" (a muddy split starts at 0.3 
 
 **First test run (before building, monthly, 177 months with ≥ 100 plays):** 2 streams in 111 months, 3 in 37, 1 in 29. 49 months pass "far apart" at 50 %, 24 at 80 %. Of those 49, about 15 are clearly parallel in time (e.g. 2022-05, 2025-10, 2026-11) and about 8 are clearly movement (2012-10 and 2012-11: almost every play on its own side, but one after the other: a change of style, not a split).
 
-### 2.3 Movement and ponds [planned]
+### 2.3 Movement and ponds [settledness measured 7 Dec 2026; drawing planned]
 
-- **Movement** is how much your listening keeps changing direction in the cube, from the engine's angle measure (parametrics §4). Replaying the same album or artist doesn't count (the same-entity rule), but moving between an artist's different albums does: Jan Delay jumping from album to album is movement.
-- **It shows as a gentle, irregular sideways meander** of the whole river, its size following the measure. Not a regular sine: a natural, slow wander.
-- **A pond:** within one mood, with many of the same artists, albums and tracks coming back, the river stops meandering. Its outer edges turn straight and clean, the surface goes still with only a soft sheen, and it may widen a little, like water that has settled.
-- Needs first: tuning the state thresholds (today 92 % of plays read as "fluid" and almost nothing as stuck).
+**Settledness** says how much a period stayed with the same music, measured against the listener's own past (everyone's base rate differs). Per play:
+
+- **repeat:** the track came back within 30 days of its last play;
+- **new:** the track is played for the first time ever (from any artist: a new song by a known artist counts);
+- **back:** the track returns after a year or more (movement, but not exploration).
+
+Per period the three shares are ranked against the same shares of the periods **before** it (months: the 24 months before; weeks: the 104 weeks before; only periods with enough plays count). Score from 0 to 1 = 0.4 × rank(repeat) + 0.4 × (1 − rank(new)) + 0.2 × (1 − rank(back)). A period is never part of its own baseline, so its verdict doesn't change when later data arrives, and the baseline moves along as listening habits change. The first 12 months (26 weeks) have no baseline yet: "still learning your rhythm".
+
+The engine's angle-based state (fluid / rigidity) could not see a pond: it skips repeats of the same album by design, so cycling through a few hundred familiar albums looked like constant movement (2022: "fluid" almost throughout, rigidity never anywhere). Settledness replaces it for river vs. pond; "scattered" is covered by splits (§2.2).
+
+**Checked against memory (Jens):** late 2022 to early 2023 remembered as the same tunes over and over: settledness 0.79–0.94 from September to December 2022, 0.71–0.83 into spring 2023; spring 2022 ("drive and momentum") 0.46–0.65; autumn 2026 ("exploring, clicking links") 0.30–0.32, summer 2026 even 0.07–0.13. Over all 140 scored months: median 0.56, top quarter from 0.74.
+
+**Drawing (planned):** pond from about **0.75** (clean, straight outer edges, still surface, slightly wider); below that a river whose gentle meander grows as settledness drops. Exploration (the share of new tracks and artists) stays available for the grain (§2.5). Hover shows the score and the three shares.
 
 ### 2.4 Restlessness inside a stream [parked, 6 Dec 2026]
 

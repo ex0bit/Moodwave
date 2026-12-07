@@ -528,6 +528,57 @@ for (k, start), wk in zip(weeks, week_out):
     sp = splits_for(wk, window((st - timedelta(days=7)).timestamp(), (st + timedelta(days=21)).timestamp()))
     if sp: wk["splits"] = sp
 
+# ---- settledness (rendering-spec §2.3): river or pond, measured against the listener's own past. Per play: does the
+# track come back within 30 days of its last play (repeat), is it played for the first time ever (new; any artist),
+# or does it return after a year or more (back)? Per epoch the three shares are ranked against the same shares of the
+# epochs in the SETTLE_WIN epochs BEFORE it (months: 24, weeks: 104; only epochs with enough plays count), so a
+# period is never part of its own baseline and its verdict never changes when later data arrives. Score 0..1:
+# 0.4 x rank(repeat) + 0.4 x (1 - rank(new)) + 0.2 x (1 - rank(back)). Needs SETTLE_MIN_BASE epochs of baseline
+# (12 months / 26 weeks), else the epoch is "still learning" (score null).
+SETTLE_DAYS_REP, SETTLE_DAYS_BACK = 30, 365
+flags_m, flags_w = defaultdict(Counter), defaultdict(Counter)
+_last = {}
+for uts, artist, track, alb in plays:
+    tk = track_key(artist, track)
+    c_m, c_w = flags_m[month_key(uts)], flags_w[week_key(uts)]
+    if tk not in _last:
+        f = "new"
+    elif uts - _last[tk] >= SETTLE_DAYS_BACK * 86400:
+        f = "back"
+    elif uts - _last[tk] < SETTLE_DAYS_REP * 86400:
+        f = "rep"
+    else:
+        f = None
+    for c_ in (c_m, c_w):
+        c_["n"] += 1
+        if f: c_[f] += 1
+    _last[tk] = uts
+
+
+def settle(series, flags, win, min_plays, min_base):
+    shares = []
+    for ep in series:
+        c_ = flags.get(ep["id"], Counter()); n = c_["n"]
+        shares.append({k: c_[k] / n for k in ("rep", "new", "back")} if n >= min_plays else None)
+    def rank(x, vals):
+        return (sum(1 for v in vals if v < x) + 0.5 * sum(1 for v in vals if v == x)) / len(vals)
+    for i, ep in enumerate(series):
+        sh = shares[i]
+        if sh is None:
+            continue
+        base = [b for b in shares[max(0, i - win):i] if b]
+        out = {k: round(v, 3) for k, v in sh.items()}
+        if len(base) >= min_base:
+            out["score"] = round(0.4 * rank(sh["rep"], [b["rep"] for b in base]) + 0.4 * (1 - rank(sh["new"], [b["new"] for b in base]))
+                                 + 0.2 * (1 - rank(sh["back"], [b["back"] for b in base])), 3)
+        else:
+            out["score"] = None
+        ep["settle"] = out
+
+
+settle(month_out, flags_m, 24, 100, 12)
+settle(week_out, flags_w, 104, 70, 26)
+
 # toggle rule: a month may split into weeks only if all of its weeks are supported
 wk_by_month = defaultdict(list)
 for w in week_out:
