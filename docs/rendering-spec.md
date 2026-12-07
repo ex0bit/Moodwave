@@ -1,6 +1,6 @@
 # Moodwave Rendering Specification (Renderer 1.0, draft)
 
-**Status:** draft, 29 Nov 2026; River visual language 6 Dec 2026. **Where the River stands (6 Dec 2026):** the core is built (streams, substreams, sector colours and names, splits with islands, honest gaps); movement and ponds wait for state tuning; turbulence is parked (§2.4); haze, glow and exploration come after v1. The **presentation layer** of the three-layer architecture (`continuous-vet-parametrics.md`, "Architecture"). It turns engine output (scores, states, snapshots) into visuals. Visual changes never change the analysis.
+**Status:** draft, 29 Nov 2026; River visual language 6 Dec 2026; **River v2 7 Dec 2026.** **Where the River stands (7 Dec 2026):** fine readings (every 2 days, or monthly), music hills with identities over time, streams, splits with islands, settledness with meander and ponds, colour by gravity wells, smoothing and a stack that places every hill where the river moves least, honest gaps. Turbulence is parked (§2.7); haze, glow and exploration come after v1. The **presentation layer** of the three-layer architecture (`continuous-vet-parametrics.md`, "Architecture"). It turns engine output (scores, states, snapshots) into visuals. Visual changes never change the analysis.
 **Source:** the archetype matrix and the River/Splash design from the original design notes, translated from the old 3-bit model to the continuous v5.x engine.
 
 **Ground rules**
@@ -17,14 +17,14 @@ Each archetype (family) is one octant of the V-E-T cube, identified by the **sig
 
 | Signs [V,E,T] | Family (core name) | Typical sound | Color |
 |:---:|---|---|---|
-| − − − | Nostalgia (Melancholic Nostalgia) | indie folk, sad acoustic, bittersweet piano, depressive lo-fi, slow doom | royal ink blue `#23409e` |
-| − − + | Void (The Deep Void) | dark ambient, drone, slowcore, melancholic post-rock, sad trip-hop | dark charcoal `#4b4f59` |
-| − + − | Catharsis (Defiant Catharsis) | punk, metal, hardcore, grunge | screaming red `#ff1820` |
-| − + + | Friction (Anxious Friction) | breakcore, industrial techno, dark club, math rock, glitch | neon green `#39e05a` |
-| + − − | Serenity (Cozy Serenity) | warm jazz, soft acoustic, bossa nova, mellow soul | gold `#eab63a` |
-| + − + | Euphoria (Dreamy Euphoria) | dream pop, shoegaze, ambient house, chillwave, liquid drum & bass | saturated violet `#8a2be2` |
-| + + − | Adrenaline (Candid Adrenaline) | pop-punk, ska, rock 'n' roll, garage rock, brass & funk, uplifting indie rock | punchy orange `#f8741f` |
-| + + + | Triumph (Resonant Triumph) | festival EDM, eurodance, hyperpop, synthwave, epic orchestral | bright indigo `#8f8cf2` |
+| − − − | Nostalgia (Melancholic Nostalgia) | indie folk, sad acoustic, bittersweet piano, depressive lo-fi, slow doom | ink blue `#02258d` |
+| − − + | Void (The Deep Void) | dark ambient, drone, slowcore, melancholic post-rock, sad trip-hop | dark charcoal `#373c46` |
+| − + − | Catharsis (Defiant Catharsis) | punk, metal, hardcore, grunge | blood red `#dd0023` |
+| − + + | Friction (Anxious Friction) | breakcore, industrial techno, dark club, math rock, glitch | hope green `#01e816` |
+| + − − | Serenity (Cozy Serenity) | warm jazz, soft acoustic, bossa nova, mellow soul | honey `#fbca70` |
+| + − + | Euphoria (Dreamy Euphoria) | dream pop, shoegaze, ambient house, chillwave, liquid drum & bass | true purple `#9203fb` |
+| + + − | Adrenaline (Candid Adrenaline) | pop-punk, ska, rock 'n' roll, garage rock, brass & funk, uplifting indie rock | punchy orange `#fe670a` |
+| + + + | Triumph (Resonant Triumph) | festival EDM, eurodance, hyperpop, synthwave, epic orchestral | light indigo `#9c98fe` |
 
 **Texture rule for examples (and for the lexicon):** T− = **tactile** (you can hear hands, strings, skins, amps, breath, a room: acoustic, organic, dry, raw, close, and also loud and distorted); T+ = **ethereal** (the sound floats, glides and blurs: electronic, synthetic, spacious, dreamlike or orchestral wash). Electronic production counts as T+ even when it's dense and punchy (EDM, industrial techno); played instruments count as T− whether they're soft (folk, piano) or brutal (distorted guitar, punk). Where the two ideas conflict, production (acoustic vs. electronic) wins for v1; whether "spaciousness" should become its own signal is a question for the lexicon check (parametrics §9.1).
 
@@ -52,9 +52,14 @@ Family nouns (Nostalgia, Void, Catharsis, Friction, Serenity, Euphoria, Adrenali
 
 **INTERIM, remove before release: valence dead zone.** Plays with |V| < 0.05 count as neutral / ambivalent instead of bright or dark (`scripts/river/build_epochs.py --valence-deadzone`, recorded in the epoch file's meta). Reason: engine valence is unreliable until crowd ratings exist (parametrics §1.6). Once valence comes from the crowd, set it to 0 and delete the option.
 
-**Palette fixed 5 Dec 2026** (Jens, on the River prototype; background warm ochre `#efe2c4`; Triumph and Euphoria revised 6 Dec).
+**Palette nudged 7 Dec 2026** (Jens; background warm ochre `#efe2c4`): the table above. Each corner was pushed toward its feeling (friction = hope green, nostalgia = ink blue, catharsis = blood red, euphoria = a true purple) and away from its look-alikes; brown `#6b4a2b` is the centre.
 
-**Colour per sector (6 Dec 2026).** Each family's palette colour is its core colour, exactly at step 3/3/3. Per axis, the colour blends toward the octant across that axis's wall: step 1 by ~13 %, step 2 by ~5 %, steps 3 and 4 not at all (about 35 % in total at 1/1/1, which also takes 15 % of the brown centre `#6b4a2b`). Step 4 pushes outward: +6 % chroma per axis at the edge. Mixed in OKLab; all blend amounts scale with the "blend" slider (default 0.45 = the values above). Because the blend is per axis, wall sectors show which family they border.
+**Colour by gravity wells (7 Dec 2026; replaces the per-sector colours of 6 Dec).** The colour of any point in the cube, not just of a sector: every corner and the middle pull on it, like gravity wells.
+- **Corners, per axis.** Each axis value x (−1…+1) becomes p = ease((x+1)/2), where ease is smoothstep (3t² − 2t³) applied twice: flat near the walls of the cube, steep in the middle of the axis. The eight corner colours are mixed with the weights p or (1 − p) per axis (the product over the three axes), in OKLab. So a colour holds deep in its corner and crosses over to the neighbour quickly near the wall between them; because the blend is per axis, a point near a wall shows which family it borders.
+- **The centre.** Brown pulls by distance r from 0/0/0 as a bell curve: weight exp(−(r/0.22)²), so only the very middle turns brown (almost nothing beyond r ≈ 0.4).
+- **Check:** pairs of sectors far apart in the cube that still look alike: 2,281 with the old palette and blend, 1,041 with the nudged palette, 366 with the nudged palette and the eased curves.
+- Names still come from the 512 sectors above; colours no longer do.
+- Refinement bin: the curves may get steeper still (less pastel, more of the true corner colours).
 
 Archetype names and colors are presentation choices; the AI reviews use the names too, so renaming one touches them as well.
 
@@ -68,50 +73,55 @@ Your listening history as a river: one glance should tell you where you were in 
 
 | What you see | What it means | Comes from |
 |---|---|---|
-| The river flows top to bottom, now at the bottom | time; scroll up to go back | epochs (months, or weeks where every week has enough data) [built horizontally; stays horizontal until the visuals are final, then vertical] |
-| Width | how much you listened | plays per epoch [built]; the river runs straight, valence no longer lifts or lowers it (removed 6 Dec 2026) |
-| Streams and their bands | where in the cube your music sat | groups of ≥ 25 % of the plays, 512 sectors (§2.1) [built] |
-| Colours | which family, how deep, which neighbour it borders | sector colours (§1) [built] |
-| The river divides | two moods at the same time, far apart | split rule (§2.2) [built] |
-| Gentle sideways meander | your listening keeps moving | engine movement measure (§2.3) [planned] |
-| Straight, calm edges | you settled: a pond | same measure, repetition (§2.3) [planned] |
-| Fine grain on the surface | exploring new or long-unheard artists | exploration (§2.5) [planned] |
-| Soft haze, or a glow | music drawn inward, or reaching outward | the hourglass (§2.6) [planned] |
-| Faded stretches, dotted thread | too little data, or no listening | evidence gates [built] |
+| The river flows top to bottom, now at the bottom | time; scroll up to go back | readings every 2 days, or monthly (§2.1) [built horizontally; stays horizontal until the visuals are final, then vertical] |
+| Width | how much you listened | plays per day in the reading (§2.6) [built]; the river runs straight, valence never lifts or lowers it |
+| Bands | where in the cube your music sat: one band per hill of music | hills (§2.2) [built] |
+| Colours | which family, how deep, which neighbour it borders | gravity wells (§1) [built] |
+| The river divides | two kinds of music at the same time, with a valley between them | splits (§2.4) [built] |
+| Gentle sideways meander | your listening keeps moving | settledness (§2.5) [built] |
+| Straight, calm edges | you settled: a pond | settledness (§2.5) [built] |
+| Fine grain on the surface | exploring new or long-unheard artists | exploration (§2.8) [planned] |
+| Soft haze, or a glow | music drawn inward, or reaching outward | the hourglass (§2.9) [planned] |
+| Faded stretches, dotted thread | too little data, or no listening | pauses (§2.10) [built] |
 
-Everything is **deterministic**: the same history always gives the same picture. Where a shape needs randomness (ripple phases, eddy and rivulet positions), it comes from a generator seeded with the epoch and the stream, never from chance at draw time. Nothing moves or wiggles without data behind it: zero means still.
+Everything is **deterministic**: the same history always gives the same picture. Where a shape needs randomness, it comes from a generator seeded with the reading and the stream, never from chance at draw time. Nothing moves or wiggles without data behind it: zero means still.
 
-### 2.1 Streams and bands [built]
+### 2.1 Readings [built 7 Dec 2026]
 
-- **Streams** (6 Dec 2026; stacking order fixed 7 Dec): the epoch's plays are grouped by position into 4, 3 or 2 streams, taking the largest number where every stream still holds at least **25 %** of the plays; otherwise one stream. Deterministic: the grouping starts from the most-played 0.25-sectors, so the same plays always give the same streams. Streams are stacked by texture (synthetic on top, like the bands inside a stream), then valence. Stacking by valence alone let streams of similar brightness but different texture (Triumph vs. Adrenaline) swap places month to month, so the colours jumped sides around split islands. First reading: monthly 2 streams in 126 epochs, 3 in 40, 1 in 46; weekly 413 / 131 / 193; never 4.
-- **Bands (substreams)** inside a stream (6 Dec 2026): a sector needs at least **10 %** of the stream's plays to count; smaller ones are noise and count toward the nearest real sector. **1–3** real sectors show as they are: a calm stream. From **4** on, neighbouring sectors are paired: 4 → 2 bands, 5 → the loudest alone plus 2 pairs, 6 → 3 pairs, 7 → 1 + 3, and so on; if no sector reaches 10 %, the top four are paired. Each band takes the colour of the sector its mean falls into, so a pair shows as a blend of its two members. Order: the same snake (texture slowest), so neighbours look alike; each band carries a soft lighter crest instead of a separator line. First reading (monthly): 1 band in 67 streams, 2 in 212, 3 in 138, 4 once; at most 10 bands in a whole month. 
-- **Hover** shows the stream's name (sector of its mean, e.g. *Cautious Adrenaline*), the band's sector name (both names for a pair) and its top albums.
-- Epoch file: `arms` (share, mean, name), `cells` per arm (sector, plays, mean, top albums), the album table and the name table.
+The River reads the history in overlapping windows, not calendar months:
+- **2 weeks** (default): every **2 days**, the 14 days from that day. A window with fewer than **140** scored plays (10 a day) is widened to 21, then 28 days; still fewer is a **pause**.
+- **Monthly** (toggle, for comparison): every **7 days**, a window of **6 weeks** (4 weeks plus a 1-week buffer on either side); a pause below **280** plays (10 a day over the 4 core weeks).
 
-### 2.2 Splits [built 6 Dec 2026]
+Both series run through exactly the same math below. Rules counted in time are set in days and turned into readings per series (the 2-week rule is 7 readings of 2 days, or 2 readings of 7 days).
 
-A split means **two moods running side by side**, far apart in the cube. Moving from one to the other is not a split, it's movement (§2.3).
+### 2.2 Hills and streams [built 7 Dec 2026]
 
-**When two streams count as split** (streams as in §2.1). Two questions, both must say yes:
+The music of one window is a landscape over the cube, and the bands of the River are its hills.
+- **Landscape.** Every play is a small soft cloud at its V/E/T point (points rounded to 0.01); the clouds add up to a density. The cloud width h comes from the window itself: h = mean of the three axis spreads (SD) × n^(−1/7), at least 0.05 (n = plays). A wide, scattered window gets a smoother landscape; a tight one keeps its detail.
+- **Hilltops.** Every point steps to the nearest denser point within 2h (quick shift); where the steps end is a hilltop, and every point belongs to one hill.
+- **Hills.** A hill needs at least **10 %** of the window's plays. Smaller ones join the big hill they are best connected to (highest valley between them, then nearest).
+- **Valley** between two hills: the lowest density on the straight line from summit to summit, divided by the lower summit's density (1 = no dip, 0 = empty).
+- **Streams.** Hills whose valley stays at **33 %** or more belong to one stream. A stream has no position of its own: its hills are its bands, each at its summit.
 
-1. **Far apart?** Each stream has a centre (the average of its plays). Look at how many of a stream's plays sit at least **1.0** away from the other stream's centre (a straight line through the cube: one full axis, or about 0.75 on two axes, or 0.6 on all three). For both streams:
-   - at least **80 %** → a **clear split**;
-   - at least **50 %**, and at least **25 %** of each stream's plays within **0.25** of its own centre (dense cores) → a **muddy split**;
-   - in between, the required dense core shrinks smoothly from 25 % (at 50 %) to nothing (at 80 %).
-2. **At the same time?** Compare *when* each stream's plays happen. If both are spread over the same weeks (alternating daily, every few days or weekly all count), they ran in parallel. If one sits at the start and the other at the end, that's movement. Measured as the difference between the two time distributions (Kolmogorov–Smirnov, 0 = fully interleaved, 1 = one after the other): full credit up to 0.3, none from 0.6.
+The engine scores at album and artist level, so plays land on few points (19,954 tracks on 4,533 points); unscored plays (0/0/0) are left out.
 
-Split strength = "far apart" × "at the same time" (a muddy split starts at 0.3 strength, so it's always visible). Every pair of streams is tested (since 7 Dec; before, only neighbours); streams stacked between a split pair go to the side whose centre is nearer, and the gap goes where the two sides meet. Tested on a window around each epoch so a split that straddles a border isn't cut in half: a month plus one week on either side; a week plus one week before and two after (four weeks). Every play in the window goes to the nearest stream centre of the epoch.
+### 2.3 Identities over time [built 7 Dec 2026]
 
-**How it looks.**
-- The **gap** between the two streams grows with the distance between their centres: small at 1.0, clearly wider at 1.5, capped.
-- A **clear split**: two clean banks with an island between them. Two styles under test (toggle in the prototype): **black**, pitch black with a thin white shoreline along both banks, lightening toward a dark grey-brown (`#2e2620`) the muddier the split; and **sand**, dry pale sand (`#f8f0dd`) turning wetter and darker (up to `#d6c096`).
-- A **muddy split**: thin **rivulets** braid across the island between the streams, in blended colours, like a braided river. Their number and width come from the plays that sit between the two streams; their positions come from the seeded generator.
+- **A hill continues** if its summit is within 2h of a hill's summit in the reading before, or if at least **50 %** of its plays come from the albums of an earlier hill (asleep up to a year; after that a returning hill is new). Best matches first (closeness, then share), one match each.
+- **2-week rule.** A hill that lives less than 2 weeks folds into the nearest established hill of its stream.
+- **Streams take their identity from their hills.** Each stream of the reading before hands its id to the stream that now holds most of its music. A **split**: the bigger side keeps the id, the other is a new stream branching off. A **merge**: the merged stream keeps the bigger one's id. Only a stream holding none of an earlier stream's music is new. A stream living less than 2 weeks joins the stream it is best connected to; ids are handed out again afterwards, so no stream is left renamed.
+- First run (2 weeks): 70 streams over the whole history; hills move between streams 92 times, all of them real splits or merges.
 
-**As built (7 Dec 2026):** 39 of 212 months have a split (25 clear), and 70 of 450 weeks (44 clear; weeks now need 70 plays). Gap (tripled 6 Dec 2026, so splits read as events and islands have room for rivulets): 30 px at distance 1.0, +120 px per 1.0 beyond, at most 108 px, never more than about twice the river's width. A split's gap is at least half its full width as soon as it exists, so muddy (weaker) splits stay visible. Rivulets: two to six per muddy gap, diagonal, clipped to the island, positions from a generator seeded with the epoch and the stream pair. The old braid lines for "scattered" months are gone.
+### 2.4 Splits [built 6 Dec 2026, by valleys since 7 Dec]
 
-**First test run (before building, monthly, 177 months with ≥ 100 plays):** 2 streams in 111 months, 3 in 37, 1 in 29. 49 months pass "far apart" at 50 %, 24 at 80 %. Of those 49, about 15 are clearly parallel in time (e.g. 2022-05, 2025-10, 2026-11) and about 8 are clearly movement (2012-10 and 2012-11: almost every play on its own side, but one after the other: a change of style, not a split).
+A split means **two kinds of music running side by side**, with a real valley between them. Moving from one to the other is not a split, it's movement (§2.5).
+- **Valley** between two streams: the highest valley between any hill of one and any hill of the other. Below **10 %**: a **clear split**; below **33 %**: a **muddy split** (mud = (valley − 0.10) / 0.23).
+- **At the same time?** Compare *when* each stream's plays happen (Kolmogorov–Smirnov distance between the two time distributions, 0 = fully interleaved, 1 = one after the other): full credit up to 0.3, none from 0.6.
+- **Strength** = time factor × (1 for a clear split, else 0.3 + 0.7 × (1 − mud)), so a muddy split stays visible.
+- **Island.** A split draws an island once it has lasted **2 weeks**. Gap = (30 + 78 × (1 − valley/0.33)) × (0.5 + 0.5 × strength) px, never more than 1.8 × the river's width + 18. Two styles under test (toggle): **black**, pitch black with a thin white shoreline, a little lighter (toward `#2e2620`) the muddier the split; and **sand** (`#f8f0dd`, wetter toward `#d6c096`).
+- **Rivulets** across muddy islands: out for now (7 Dec 2026), they made the picture ugly. Back to the refinement bin.
 
-### 2.3 Movement and ponds [built 7 Dec 2026]
+### 2.5 Movement and ponds [built 7 Dec 2026]
 
 **Settledness** says how much a period stayed with the same music, measured against the listener's own past (everyone's base rate differs). Per play:
 
@@ -121,13 +131,23 @@ Split strength = "far apart" × "at the same time" (a muddy split starts at 0.3 
 
 Per period the three shares are ranked against the same shares of the periods **before** it (months: the 24 months before; weeks: the 104 weeks before; only periods with enough plays count). Score from 0 to 1 = 0.4 × rank(repeat) + 0.4 × (1 − rank(new)) + 0.2 × (1 − rank(back)). A period is never part of its own baseline, so its verdict doesn't change when later data arrives, and the baseline moves along as listening habits change. The first 12 months (26 weeks) have no baseline yet: "still learning your rhythm".
 
-The engine's angle-based state (fluid / rigidity) could not see a pond: it skips repeats of the same album by design, so cycling through a few hundred familiar albums looked like constant movement (2022: "fluid" almost throughout, rigidity never anywhere). Settledness replaces it for river vs. pond; "scattered" is covered by splits (§2.2).
+The engine's angle-based state (fluid / rigidity) could not see a pond: it skips repeats of the same album by design, so cycling through a few hundred familiar albums looked like constant movement (2022: "fluid" almost throughout, rigidity never anywhere). Settledness replaces it for river vs. pond; "scattered" is covered by splits (§2.4).
 
 **Checked against memory (Jens):** late 2022 to early 2023 remembered as the same tunes over and over: settledness 0.79–0.94 from September to December 2022, 0.71–0.83 into spring 2023; spring 2022 ("drive and momentum") 0.46–0.65; autumn 2026 ("exploring, clicking links") 0.30–0.32, summer 2026 even 0.07–0.13. Over all 140 scored months: median 0.56, top quarter from 0.74.
 
-**Drawing (built):** a **pond** from settledness **0.75**: it runs straight and its outer edges are smoothed over the pond's periods (no extra width: width keeps meaning plays). Below that the river **meanders**: each run of moving periods becomes one or more bends of at most 108 px (six months), alternating in direction like a real meander, as deep as the stretch moved (up to 25 px at settledness 0); bends rise and fall smoothly, so ponds are entered and left softly. Periods without a score neither bend nor count as pond. The bend is always across the flow: up and down in the horizontal prototype, left and right in the vertical layout. Exploration (the share of new tracks and artists) stays available for the grain (§2.5). Hover shows the score and the three shares.
+**Drawing (built):** a **pond** from settledness **0.75**: it runs straight and its outer edges are smoothed over the pond's periods (no extra width: width keeps meaning plays). Below that the river **meanders**: each run of moving periods becomes one or more bends of at most 108 px (six months), alternating in direction like a real meander, as deep as the stretch moved (up to 25 px at settledness 0); bends rise and fall smoothly, so ponds are entered and left softly. Periods without a score neither bend nor count as pond. The bend is always across the flow: up and down in the horizontal prototype, left and right in the vertical layout. Exploration (the share of new tracks and artists) stays available for the grain (§2.8). Hover shows the score and the three shares. The fine readings take the score of the month their window's middle falls in.
 
-### 2.4 Restlessness inside a stream [parked, 6 Dec 2026]
+### 2.6 Drawing: width, smoothing and the stack [built 7 Dec 2026]
+
+- **Width** = 3 + 147 × √(plays per day ÷ the busiest reading's plays per day) px; an island's gap comes on top.
+- **Smoothing** (slider, default 5 readings, live): a bell-curve average over neighbouring readings, never across a pause. It smooths the width, every hill's share, every hill's summit (so its colour), the island gaps and the meander. Each hill is one series over time even when it changes stream; at every reading it is drawn in the stream it really belongs to there (smoothing the streams separately made the same music fade out of one stream while fading into another, so bands crossed the river diagonally). Smoothing only changes the drawing, never the readings; hover shows the raw reading.
+- **The stack: the River looks at its own picture.** All hills share one stack, whatever stream they belong to. Hills are placed one life at a time, in the order they start flowing: a new hill **tries every slot** between the hills flowing at that moment (and both edges) and takes the one where **the river moves least** over its life (up to half a year): the sideways movement of every band's middle from reading to reading, weighted by the band's width, plus a penalty of 25 px for every extra place where two streams' hills interleave (an island needs them side by side). Then it keeps that place for its life; a hill away for more than 2 weeks starts a new life. Measured on lightly smoothed shares (6 days), so the order never changes with the slider. Result: a stream that keeps flowing runs along its own line, often an edge, while new music settles in beside it instead of cutting across.
+- **Islands** open between the two streams' hills and stay after the same hill for as long as it flows; if that hill ends, the hill now in its place takes over, so a shore never jumps.
+- **Hover** shows the reading (dates, plays, settledness), its streams and splits, and the hill under the pointer with its sector name, share of its stream and top albums.
+
+**Before v2 (6 Dec 2026, replaced):** calendar months (and weeks) with 2–4 streams of at least 25 % each, bands = sectors with at least 10 % of a stream, splits by distance between stream centres (80 % / 50 % of plays at least 1.0 away). Hills replaced streams-by-distance because the music decides where it clusters; fine readings replaced calendar bins because months cut episodes in half.
+
+### 2.7 Restlessness inside a stream [parked, 6 Dec 2026]
 
 Four attempts, all built and taken out again (screenshots, private: `Moodwave-data/graphics-testing/`):
 
@@ -140,13 +160,13 @@ Parked: not part of the River v1 cut. Come back only with a new idea.
 
 Thresholds agreed alongside: a day counts as listened from 10 plays, a week from **70** (the weekly view now needs 70 plays per week, was 10).
 
-What stays: the substream rule (§2.1). How a stream's inner restlessness should show is open.
+How a stream's inner restlessness should show is open; since v2 the hills inside a stream carry part of it.
 
-### 2.5 Exploration [planned]
+### 2.8 Exploration [planned]
 
 A time signal, independent of the cube: the share of plays from artists you **haven't heard in 12 months, or ever**. The more exploring, the more fine grain on the river's surface, like wind on water. Exploring within one sound (new artists, same mood) gives grain without swirls. The first months of a history are all "new", so the measure starts after a warm-up year.
 
-### 2.6 Inward and outward [planned]
+### 2.9 Inward and outward [planned]
 
 The two octants at the ends of the cube's main diagonal are special: **(−,−,−) is music drawn inward, (+,+,+) is music reaching outward.** The other octants have their own meaning but aren't part of this.
 
@@ -155,9 +175,9 @@ The two octants at the ends of the cube's main diagonal are special: **(−,−,
 - **Outward** adds a glow: a bit more saturation and a light bloom, also capped.
 - Labels stay two-sided and poetic ("drawn inward", "reaching outward"); no numbers in the interface. It describes the music, not the listener.
 
-### 2.7 Honest gaps [built]
+### 2.10 Honest gaps [built]
 
-Empty or low-evidence epochs are drawn as explicit gaps (faded, or a dotted thread), never filled in as if observed (parametrics §7). After a long listening break the first epoch is marked "recalibrating" instead of showing a state (parametrics §4).
+Readings without enough plays are pauses: a dotted thread, never filled in as if observed (parametrics §7). Smoothing never reaches across a pause. After a long listening break the first epoch is marked "recalibrating" instead of showing a state (parametrics §4).
 
 ---
 
@@ -177,7 +197,7 @@ Because the Splash is art, it may smooth and exaggerate for beauty. It must stil
 
 ## 4. Open questions
 
-- Which epoch length for the River by default (weekly vs. monthly).
+- Which reading for the River by default (2 weeks vs. monthly; both built for comparison).
 - Scrolling direction for the vertical River (now at the bottom; whether "up" means back in time on every platform).
 - Color-blind safe palette variants.
 - Whether era labels from location periods appear on the River.

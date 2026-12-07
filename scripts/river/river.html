@@ -29,12 +29,13 @@ canvas{display:block}
 <header>
   <h1>Moodwave · River</h1>
   <label class="stat">smoothing <input type="range" id="sm" min="0" max="12" step="0.25" value="5" style="vertical-align:middle"> <span id="smv">5</span></label>
+  <div class="seg" id="ser"><button data-s="">2 weeks</button><button data-s="monthly">Monthly</button></div>
   <div class="seg" id="isl"><button data-i="black" class="on">Black islands</button><button data-i="sand">Sand</button></div>
   <span class="stat" id="stat"></span>
 </header>
 <div id="wrap"><canvas id="c"></canvas></div>
 <div class="legend" id="legend"></div>
-<p class="note">Your listening, read every two days over the two weeks before (wider when you listened less; gaps where there was too little music). Where your music is dense in the cube, it forms hills; hills joined without a real valley between them are one stream, and each hill is a band inside it, coloured by where its summit sits: the eight corner colours, staying pure deep in their corner, crossing over near the walls, and turning brown only right in the middle. Two streams with a valley between them, played at the same time, split the river: a black island, with thin channels across it when the valley isn't empty. Streams keep their place over time. Where your listening kept moving the river bends; where the same music came back over and over it lies still like a pond. Hover for names and albums.</p>
+<p class="note">Your listening, read every two days over the two weeks after (Monthly: every week over six weeks; wider when you listened more, gaps where there was too little music). Where your music is dense in the cube, it forms hills; hills joined without a real valley between them are one stream, and each hill is a band inside it, coloured by where its summit sits: the eight corner colours, staying pure deep in their corner, crossing over near the walls, and turning brown only right in the middle. Two streams with a valley between them, played at the same time, split the river: a black island, a little lighter when the valley between them isn't empty. Every hill keeps its place in the river: a new one takes the place where the river has to move least. Where your listening kept moving the river bends; where the same music came back over and over it lies still like a pond. Hover for names and albums.</p>
 <div id="tip"></div>
 <script>
 const DATA = /*__DATA__*/null;
@@ -79,13 +80,17 @@ function nameOf(v){ const idx = v.map(x=>Math.min(7, Math.max(0, Math.floor((x+1
 const ALBUMS = DATA.albums || {};
 const esc = t => String(t).replace(/[&<>]/g, ch=>({"&":"&amp;","<":"&lt;",">":"&gt;"})[ch]);
 // ---- layout
-const STEP_W = 1.2, H = 320, MID = H/2, MAXW = 150;
+// Two series with the same math: 2-week windows every 2 days, or monthly (4 weeks plus a week either side, every 7
+// days). "#monthly" in the address picks the monthly one. Counts below are in days and turned into readings here.
+const MONTHLY = location.hash === "#monthly" && !!DATA.steps_m;
+const STEP_D = MONTHLY ? 7 : 2, RD = d => Math.max(1, Math.round(d / STEP_D));   // days -> readings
+const STEP_W = 0.6 * STEP_D, H = 320, MID = H/2, MAXW = 150;
 const POND = 0.75, BEND_MAX = 25, BEND_PX = 108;
-const STEPS = DATA.steps, SRANK = DATA.ranks.s, HRANK = DATA.ranks.h;
+const STEPS = MONTHLY ? DATA.steps_m : DATA.steps, RANKS = MONTHLY ? DATA.ranks_m : DATA.ranks, SRANK = RANKS.s, HRANK = RANKS.h;
 const LANES = Object.keys(SRANK).sort((a,b)=>SRANK[a]-SRANK[b]);
 const cv = document.getElementById("c"), ctx = cv.getContext("2d"), tip = document.getElementById("tip");
 let pts = [], ISLAND = "black", SMOOTH = 5;   // SMOOTH: bell-curve width in readings (1 reading = 2 days); 0 = raw
-const SPLIT_MIN = 7;                           // an island needs the split to last 7 readings (2 weeks)
+const SPLIT_MIN = Math.max(2, RD(14));         // an island needs the split to last 2 weeks
 const perDay = s => s.pause ? 0 : s.plays / s.days;
 const maxPD = Math.max(...STEPS.map(perDay));
 const splitOf = (s, a, b) => { const sp = s.splits||{}; return sp[a+"|"+b] || sp[b+"|"+a]; };
@@ -136,10 +141,10 @@ const RAW = (()=>{
   // penalty for each extra place where two streams' hills interleave (an island needs them side by side). It then
   // keeps that place for its life. A hill away for more than KEY_GAP readings starts a new life.
   // Measured on lightly smoothed shares (3 readings), so the order does not change with the slider.
-  const KEY_GAP = 7, TAIL = 9, WIN = 90, MIX_PX = 25;
-  const W3 = smoothArr(wRaw, 3);
+  const KEY_GAP = RD(14), TAIL = RD(18), WIN = RD(180), MIX_PX = 25;
+  const W3 = smoothArr(wRaw, RD(6));
   const HL = Object.values(hills);
-  for(const H of HL){ H.s3 = smoothArr(H.share, 3, H.lo-TAIL, H.hi+TAIL); H.key = new Float64Array(NS).fill(NaN); }
+  for(const H of HL){ H.s3 = smoothArr(H.share, RD(6), H.lo-TAIL, H.hi+TAIL); H.key = new Float64Array(NS).fill(NaN); }
   const lives = [], open = new Map(); let seen = 0;
   STEPS.forEach((s,i)=>{ if(s.pause) return; seen++;
     for(const [id,L] of open) if(seen - L.seen > KEY_GAP){ lives.push(L); open.delete(id); }
@@ -190,7 +195,7 @@ function build(){
   const hl = RAW.hills.map(H=>({id:H.id, lane:H.lane, key:H.key, lo:H.lo-R, hi:H.hi+R,
     share:smoothArr(H.share, sg, H.lo-R, H.hi+R), v:H.v.map(a=>smoothArr(a, Math.max(sg,1), H.lo-R, H.hi+R))}));
   const gapS = {}, mudS = {}; for(const [kk,S] of Object.entries(RAW.splits)){ gapS[kk] = smoothArr(S.gap, sg, S.lo-R, S.hi+R); mudS[kk] = smoothArr(S.mud, sg, S.lo-R, S.hi+R); }
-  // meander and ponds from settledness (rendering-spec §2.3)
+  // meander and ponds from settledness (rendering-spec §2.5)
   const sc = STEPS.map(s=>s.pause || s.settle==null ? null : s.settle);
   const pond = sc.map(v=>v!=null && v>=POND), move = sc.map(v=>v==null ? 0 : Math.max(0, Math.min(1, (POND-v)/POND)));
   const off = STEPS.map(()=>0); let dir = 1, i0 = 0;
@@ -201,7 +206,7 @@ function build(){
     for(let j=i0;j<=i1;j++) off[j] = dir*amp*Math.sin(Math.PI*(j-i0+0.5)/len);
     dir = -dir; i0 = i1+1;
   }
-  const offS = smoothArr(Float64Array.from(off), Math.max(4, sg));
+  const offS = smoothArr(Float64Array.from(off), Math.max(RD(8), sg));
   // One stack for the whole river: every hill keeps its place (inside out, see RAW) whichever stream it belongs to, so nothing
   // jumps or slides across when streams split, merge or hand over. A split opens an island between the hills of its
   // two streams; where the hills of the two streams interleave, at the first boundary between them.
@@ -254,10 +259,9 @@ function drawHill(id, a, b, c, xa, xc){
       ctx.globalAlpha = al; ctx.fill(); }
     ctx.restore(); }
 }
-// ---- islands: one polygon per run of a split; black with a white shoreline (or sand), rivulets across muddy ones
+// ---- islands: one polygon per run of a split; black with a white shoreline (or sand); a muddy split is a little
+// lighter. (Rivulets across muddy islands are out for now, 7 Dec 2026.)
 const SAND_DRY = toLab("#f8f0dd"), SAND_WET = toLab("#d6c096"), INK = toLab("#000000"), INK_MUD = toLab("#2e2620");
-function seeded(str){ let h = 2166136261; for(const ch of str){ h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); }
-  return ()=>{ h += 0x6D2B79F5; let t = h; t = Math.imul(t ^ t>>>15, t | 1); t ^= t + Math.imul(t ^ t>>>7, t | 61); return ((t ^ t>>>14)>>>0)/4294967296; }; }
 function drawIslands(){
   const runs = [];
   for(let i=0;i<pts.length;i++) for(const g of pts[i].gaps){
@@ -276,18 +280,6 @@ function drawIslands(){
     if(ISLAND === "black"){ ctx.save(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 0.8;
       ctx.beginPath(); ctx.moveTo(...top[0]); for(const q of top) ctx.lineTo(...q); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(...bot[0]); for(const q of bot) ctx.lineTo(...q); ctx.stroke(); ctx.restore(); }
-    if(mud > 0){                                  // rivulets: about one per ten days of muddy split, clipped to the island
-      const rnd = seeded(r.key + STEPS[r.start].start), n = Math.max(1, Math.round((r.end-r.start+1)*mud/5));
-      ctx.save(); path(); ctx.clip(); ctx.lineCap = "round";
-      for(let q=0;q<n;q++){
-        const i = r.start + Math.floor(rnd()*(r.end-r.start+1)), p = pts[i], g = gAt(i), yt = g.yt, yb = g.yb;
-        const va = g.va, vb = g.vb, t = 0.3+0.4*rnd();
-        ctx.strokeStyle = cubeColor(va.map((x,j)=>x*(1-t)+vb[j]*t)); ctx.lineWidth = 1.2 + 1.6*rnd();
-        const dx = (rnd()<0.5?-1:1)*(6+12*rnd()), wv = (rnd()-0.5)*8;
-        ctx.beginPath(); ctx.moveTo(p.x, yt-1); ctx.bezierCurveTo(p.x+wv, yt+(yb-yt)*0.35, p.x+dx-wv, yt+(yb-yt)*0.65, p.x+dx, yb+1); ctx.stroke();
-      }
-      ctx.restore();
-    }
   }
 }
 function draw(){
@@ -312,7 +304,7 @@ function draw(){
   }
   drawIslands();
   const act = STEPS.filter(s=>!s.pause);
-  document.getElementById("stat").textContent = `${act.length} readings every 2 days · ${act.filter(s=>s.splits).length} with a split · ${DATA.meta.plays.toLocaleString()} plays`;
+  document.getElementById("stat").textContent = `${act.length} readings every ${STEP_D} days · ${act.filter(s=>s.splits).length} with a split · ${DATA.meta.plays.toLocaleString()} plays`;
 }
 function hover(p, y){
   const s = p.s; if(s.pause) return `<b>${s.start}</b>Too little music (a pause)`;
@@ -342,6 +334,9 @@ let smPending = false;
 document.getElementById("sm").oninput = e=>{ SMOOTH = +e.target.value; document.getElementById("smv").textContent = SMOOTH;
   if(smPending) return; smPending = true;
   requestAnimationFrame(()=>{ smPending = false; const sl = document.getElementById("wrap").scrollLeft; draw(); document.getElementById("wrap").scrollLeft = sl; }); };
+document.querySelectorAll("#ser button").forEach(bt=>{ bt.classList.toggle("on", (bt.dataset.s==="monthly") === MONTHLY);
+  if(!DATA.steps_m && bt.dataset.s) bt.disabled = true;
+  bt.onclick = ()=>{ location.hash = bt.dataset.s; location.reload(); }; });
 document.querySelectorAll("#isl button").forEach(bt=>bt.onclick=()=>{ ISLAND = bt.dataset.i;
   document.querySelectorAll("#isl button").forEach(x=>x.classList.toggle("on", x===bt));
   const sl = document.getElementById("wrap").scrollLeft; draw(); document.getElementById("wrap").scrollLeft = sl; });
