@@ -208,7 +208,7 @@ CELL_ALBUMS = 6
 # ---- streams (rendering-spec §2.1): the epoch's plays are grouped by position (k-means, k = 4, 3 or 2: the largest
 # k where every group holds at least STREAM_MIN of the plays; otherwise one stream). Deterministic: the starting
 # centres are the most-played 0.25-sectors, picked greedily by plays x distance to the centres already chosen, so
-# the same plays always give the same streams. Streams are ordered by valence (A0 = brightest).
+# the same plays always give the same streams. Streams are ordered by texture (A0 = most synthetic), then valence.
 STREAM_MIN, STREAM_MAX, KM_ITER = 0.25, 4, 40
 
 
@@ -384,7 +384,9 @@ def streams(usable, span=None, nslices=4):
         return {}, {}, {}
     lab, cents = stream_groups(usable)
     k = len(cents)
-    order = sorted(range(k), key=lambda j: -cents[j][0])
+    # stacking order: texture first (synthetic on top, like the bands inside a stream), then valence. Streams of
+    # similar valence but different texture (e.g. Triumph vs. Adrenaline) otherwise swap places month to month.
+    order = sorted(range(k), key=lambda j: (-round(cents[j][2], 1), -cents[j][0]))
     tot = len(usable)
     arms_out, cells_out, flows_out = {}, {}, {}
     for n, j in enumerate(order):
@@ -496,25 +498,34 @@ def splits_for(ep, win):
     for e in win:
         groups[min(range(len(keys)), key=lambda j: _d2(e[1], cents[j]))].append(e)
     out = {}
-    for i in range(len(keys) - 1):
-        A, B, ca, cb = groups[i], groups[i + 1], cents[i], cents[i + 1]
-        if len(A) < 5 or len(B) < 5:
-            continue
-        far = lambda G, oc: sum(1 for e in G if _d2(e[1], oc) >= SPLIT_D ** 2) / len(G)
-        core = lambda G, own: sum(1 for e in G if _d2(e[1], own) <= CORE_R ** 2) / len(G)
-        s_ = min(far(A, cb), far(B, ca)); c_ = min(core(A, ca), core(B, cb))
-        if s_ >= S_CLEAR:
-            space, mud = 1.0, 0.0
-        elif s_ >= S_MIN and c_ >= CORE_MIN * (S_CLEAR - s_) / (S_CLEAR - S_MIN):
-            t = (s_ - S_MIN) / (S_CLEAR - S_MIN); space, mud = 0.3 + 0.7 * t, 1 - t
-        else:
-            continue
-        ks = ks_dist([e[0] for e in A], [e[0] for e in B])
-        tf = max(0.0, min(1.0, (KS_NONE - ks) / (KS_NONE - KS_FULL)))
-        if space * tf <= 0:
-            continue
-        out[f"{keys[i]}|{keys[i + 1]}"] = [round(space * tf, 3), round(math.dist(ca, cb), 3), round(mud, 3),
-                                          round(s_, 2), round(c_, 2), round(ks, 2)]
+    # every pair of streams is tested; streams stacked between the two go to the side whose centre is nearer, and the
+    # gap goes at the border where the sides meet (strongest pair per border wins)
+    for i in range(len(keys)):
+        for j in range(i + 1, len(keys)):
+            A, B, ca, cb = groups[i], groups[j], cents[i], cents[j]
+            if len(A) < 5 or len(B) < 5:
+                continue
+            far = lambda G, oc: sum(1 for e in G if _d2(e[1], oc) >= SPLIT_D ** 2) / len(G)
+            core = lambda G, own: sum(1 for e in G if _d2(e[1], own) <= CORE_R ** 2) / len(G)
+            s_ = min(far(A, cb), far(B, ca)); c_ = min(core(A, ca), core(B, cb))
+            if s_ >= S_CLEAR:
+                space, mud = 1.0, 0.0
+            elif s_ >= S_MIN and c_ >= CORE_MIN * (S_CLEAR - s_) / (S_CLEAR - S_MIN):
+                t = (s_ - S_MIN) / (S_CLEAR - S_MIN); space, mud = 0.3 + 0.7 * t, 1 - t
+            else:
+                continue
+            ks = ks_dist([e[0] for e in A], [e[0] for e in B])
+            tf = max(0.0, min(1.0, (KS_NONE - ks) / (KS_NONE - KS_FULL)))
+            if space * tf <= 0:
+                continue
+            b = i
+            for m in range(i + 1, j):
+                if _d2(cents[m], ca) <= _d2(cents[m], cb):
+                    b = m
+            key = f"{keys[b]}|{keys[b + 1]}"
+            v = [round(space * tf, 3), round(math.dist(ca, cb), 3), round(mud, 3), round(s_, 2), round(c_, 2), round(ks, 2)]
+            if key not in out or v[0] > out[key][0]:
+                out[key] = v
     return out
 
 
@@ -591,7 +602,228 @@ gacc = defaultdict(lambda: [0.0, 0.0, 0.0, 0])
 for e in events:
     if e[1] is not None:
         a_ = gacc[e[6]]; a_[0] += e[1][0]; a_[1] += e[1][1]; a_[2] += e[1][2]; a_[3] += 1
+# ================= River v2 (rendering-spec §2, 7 Dec 2026): fine steps, music hills, identities =================
+# Every STEP_DAYS a window of WIN_DAYS is read (widened to 21 / 28 days when it has fewer than MIN_PLAYS scored plays;
+# still fewer = a pause). In each window the music is smoothed into a landscape over the cube (each play a small
+# Gaussian cloud; width from the window's own spread: mean SD x n^(-1/7)). Every hilltop is a candidate; a hill
+# needs HILL_MIN of the window's plays (smaller ones join the neighbour they are best connected to). Hills whose
+# valley stays above MERGE of the lower summit belong to one stream; a stream's substreams are its hills, each placed
+# at its summit. Between streams: valley below CLEAR = clear split, below MERGE = muddy, if played at the same time.
+# Identity: a hill continues if its summit stays within two smoothing widths of last step's summit or it shares at
+# least SHARE_MIN of its music (albums) with an earlier hill (asleep up to SLEEP_DAYS); a hill living fewer than
+# NEW_MIN_STEPS steps (2 weeks) is folded into its nearest established hill. Streams inherit identity from their
+# hills. Order (ranks): a new stream or hill is placed next to its nearest neighbour and keeps its place afterwards.
+STEP_DAYS, WIN_DAYS, MIN_PLAYS = 2, 14, 140
+HILL_MIN, MERGE, CLEAR, SHARE_MIN, SLEEP_DAYS = 0.10, 0.33, 0.10, 0.50, 365
+NEW_MIN_STEPS = 7
+
+
+def landscape(W):
+    """Hills and streams of one window. W: usable events. Returns (h, hills, streams, valley(i, j))."""
+    U = Counter(tuple(round(x, 2) for x in e[1]) for e in W)
+    pts = list(U); w = [U[q] for q in pts]; n = len(W)
+    mu = [sum(U[q] * q[i] for q in pts) / n for i in range(3)]
+    sd = [math.sqrt(sum(U[q] * (q[i] - mu[i]) ** 2 for q in pts) / n) for i in range(3)]
+    h = max(0.05, (sum(sd) / 3) * n ** (-1 / 7)); inv = -1 / (2 * h * h)
+    def dens(x):
+        return sum(wk * math.exp(inv * _d2(x, q)) for q, wk in zip(pts, w))
+    D = [dens(q) for q in pts]
+    parent = list(range(len(pts)))
+    for i, q in enumerate(pts):                       # quick shift: step to the nearest denser point within 2h
+        best = None
+        for j, r in enumerate(pts):
+            if D[j] > D[i]:
+                dd = _d2(q, r)
+                if dd <= (2 * h) ** 2 and (best is None or dd < best[0]):
+                    best = (dd, j)
+        if best:
+            parent[i] = best[1]
+    def root(i):
+        while parent[i] != i:
+            i = parent[i]
+        return i
+    basin = defaultdict(list)
+    for i in range(len(pts)):
+        basin[root(i)].append(i)
+    def valley(a, b):
+        qa, qb = pts[a], pts[b]
+        m = min(dens([qa[k] + (qb[k] - qa[k]) * t / 20 for k in range(3)]) for t in range(1, 20))
+        return m / min(D[a], D[b])
+    size = {m: sum(w[i] for i in idx) for m, idx in basin.items()}
+    big = [m for m in basin if size[m] >= HILL_MIN * n] or [max(basin, key=lambda m: size[m])]
+    for m in list(basin):                              # small hills join the big hill they are best connected to
+        if m in big:
+            continue
+        t = max(big, key=lambda b: (valley(m, b), -_d2(pts[m], pts[b])))
+        basin[t] += basin.pop(m)
+    grp = {m: m for m in big}
+    def g(x):
+        while grp[x] != x:
+            x = grp[x]
+        return x
+    for v, a, b in sorted(((valley(a, b), a, b) for i, a in enumerate(big) for b in big[i + 1:]), reverse=True):
+        if v >= MERGE and g(a) != g(b):
+            grp[g(b)] = g(a)
+    of_pt = {}
+    for m, idx in basin.items():
+        for i in idx:
+            of_pt[pts[i]] = m
+    hills = {m: {"summit": pts[m], "peak": D[m], "ev": []} for m in big}
+    for e in W:
+        hills[of_pt[tuple(round(x, 2) for x in e[1])]]["ev"].append(e)
+    streams = defaultdict(list)
+    for m in big:
+        streams[g(m)].append(m)
+    return h, hills, list(streams.values()), valley
+
+
+def step_windows():
+    t = datetime.fromtimestamp(U_[0][0], timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+    end = datetime.fromtimestamp(U_[-1][0], timezone.utc)
+    while t <= end:
+        W, days = [], WIN_DAYS
+        for days in (14, 21, 28):
+            W = window(t.timestamp(), (t + timedelta(days=days)).timestamp())
+            if len(W) >= MIN_PLAYS:
+                break
+        yield t, days, (W if len(W) >= MIN_PLAYS else None)
+        t += timedelta(days=STEP_DAYS)
+
+
+month_score = {m["id"]: (m.get("settle") or {}).get("score") for m in month_out}
+raw_steps, known, nid = [], {}, 0             # known: hill id -> {summit, albums, last (step index), t}
+for si, (t, days, W) in enumerate(step_windows()):
+    if W is None:
+        raw_steps.append({"start": t, "days": days, "pause": True}); continue
+    h, hills, streams_, valley = landscape(W)
+    cand = []
+    for m, H in hills.items():
+        alb = Counter(e[6] for e in H["ev"])
+        for hid, K in known.items():
+            if t.timestamp() - K["t"] > SLEEP_DAYS * 86400:
+                continue
+            share = sum(c for a_, c in alb.items() if a_ in K["albums"]) / len(H["ev"])
+            near = K["last"] == si - 1 and _d2(H["summit"], K["summit"]) <= (2 * h) ** 2
+            if near or share >= SHARE_MIN:
+                cand.append((share + (1.0 if near else 0.0), -_d2(H["summit"], K["summit"]), m, hid))
+    cand.sort(reverse=True); used_m, used_h, ids = set(), set(), {}
+    for sc, nd, m, hid in cand:
+        if m in used_m or hid in used_h:
+            continue
+        ids[m] = hid; used_m.add(m); used_h.add(hid)
+    for m in hills:
+        if m not in ids:
+            ids[m] = nid; nid += 1
+        H = hills[m]
+        known[ids[m]] = {"summit": H["summit"], "albums": set(e[6] for e in H["ev"]), "last": si, "t": t.timestamp()}
+    raw_steps.append({"start": t, "days": days, "n": len(W), "h": h, "hills": {ids[m]: H for m, H in hills.items()},
+                      "streams": [[ids[m] for m in grp_] for grp_ in streams_], "valley": valley, "mid": {ids[m]: m for m in hills}})
+
+# the 2-week rule: hills that live fewer than NEW_MIN_STEPS steps fold into their nearest established hill
+life = Counter(hid for st in raw_steps if not st.get("pause") for hid in st["hills"])
+for st in raw_steps:
+    if st.get("pause"):
+        continue
+    for grp_ in st["streams"]:
+        est = [x for x in grp_ if life[x] >= NEW_MIN_STEPS]
+        for x in [x for x in grp_ if life[x] < NEW_MIN_STEPS]:
+            if not est:
+                continue
+            tgt = min(est, key=lambda y: _d2(st["hills"][x]["summit"], st["hills"][y]["summit"]))
+            st["hills"][tgt]["ev"] += st["hills"].pop(x)["ev"]
+            grp_.remove(x)
+
+# stream identities (from their hills) and ranks (a newcomer sits next to its nearest neighbour, then keeps its place)
+hill_rank, stream_rank, prev_of, sid_next = {}, {}, {}, 0
+def place(rank, key, others, near):
+    if not others:
+        rank[key] = float(len(rank)); return
+    r0 = rank[near]; above = [rank[o] for o in others if rank[o] > r0]
+    rank[key] = (r0 + min(above)) / 2 if above else r0 + 1.0
+for st in raw_steps:
+    if st.get("pause"):
+        continue
+    sids = []
+    for grp_ in st["streams"]:
+        votes = Counter()
+        for x in grp_:
+            if x in prev_of:
+                votes[prev_of[x]] += len(st["hills"][x]["ev"])
+        sids.append(votes.most_common(1)[0][0] if votes else None)
+    seen = set()
+    for i, s_ in enumerate(sids):                     # one stream id per stream; duplicates become new streams
+        if s_ is None or s_ in seen:
+            sids[i] = f"S{sid_next}"; sid_next += 1
+        seen.add(sids[i])
+    st["sids"] = sids
+    for i, grp_ in enumerate(st["streams"]):
+        for x in grp_:
+            prev_of[x] = sids[i]
+# the 2-week rule for streams: a stream living fewer than NEW_MIN_STEPS steps joins the stream it is best connected to
+slife = Counter(k for st in raw_steps if not st.get("pause") for k in st["sids"])
+for st in raw_steps:
+    if st.get("pause") or len(st["streams"]) < 2:
+        continue
+    keep = [i for i, k in enumerate(st["sids"]) if slife[k] >= NEW_MIN_STEPS] or [max(range(len(st["streams"])), key=lambda i: sum(len(st["hills"][x]["ev"]) for x in st["streams"][i]))]
+    for i in [i for i in range(len(st["streams"])) if i not in keep]:
+        j = max(keep, key=lambda j: max(st["valley"](st["mid"][a_], st["mid"][b_]) for a_ in st["streams"][i] for b_ in st["streams"][j]))
+        st["streams"][j] += st["streams"][i]; st["streams"][i] = []
+    st["sids"] = [k for i, k in enumerate(st["sids"]) if st["streams"][i]]
+    st["streams"] = [g_ for g_ in st["streams"] if g_]
+for st in raw_steps:
+    if st.get("pause"):
+        continue
+    sids = st["sids"]
+    main = {sids[i]: max(grp_, key=lambda x: len(st["hills"][x]["ev"])) for i, grp_ in enumerate(st["streams"])}
+    for i, grp_ in enumerate(st["streams"]):
+        k = sids[i]
+        if k not in stream_rank:
+            others = [o for o in sids if o in stream_rank]
+            near = min(others, key=lambda o: _d2(st["hills"][main[o]]["summit"], st["hills"][main[k]]["summit"])) if others else None
+            place(stream_rank, k, others, near)
+        for x in grp_:
+            if x not in hill_rank:
+                others = [o for o in grp_ if o in hill_rank]
+                near = min(others, key=lambda o: _d2(st["hills"][o]["summit"], st["hills"][x]["summit"])) if others else None
+                place(hill_rank, x, others, near)
+
+steps_out = []
+for st in raw_steps:
+    mid_t = st["start"] + timedelta(days=st["days"] / 2)
+    rec = {"start": st["start"].strftime("%Y-%m-%d"), "days": st["days"]}
+    if st.get("pause"):
+        rec["pause"] = True; steps_out.append(rec); continue
+    rec["plays"] = st["n"]; rec["settle"] = month_score.get(mid_t.strftime("%Y-%m"))
+    rec["streams"], rec["hills"] = {}, {}
+    for i, grp_ in enumerate(st["streams"]):
+        k = st["sids"][i]; ev = [e for x in grp_ for e in st["hills"][x]["ev"]]
+        if not ev:
+            continue
+        mainx = max(grp_, key=lambda x: len(st["hills"][x]["ev"]))
+        rec["streams"][k] = [round(len(ev) / st["n"], 4), [round(v, 3) for v in st["hills"][mainx]["summit"]], sector_name(sector(st["hills"][mainx]["summit"]))]
+        rec["hills"][k] = [[x, len(st["hills"][x]["ev"]), [round(v, 3) for v in st["hills"][x]["summit"]],
+                            [list(a_) for a_ in Counter(e[6] for e in st["hills"][x]["ev"]).most_common(CELL_ALBUMS)]] for x in grp_]
+    sp = {}
+    ks_ = list(rec["streams"])
+    for i in range(len(ks_)):
+        for j in range(i + 1, len(ks_)):
+            A_ = rec["hills"][ks_[i]]; B_ = rec["hills"][ks_[j]]
+            v = max(st["valley"](st["mid"][a_[0]], st["mid"][b_[0]]) for a_ in A_ for b_ in B_)
+            if v >= MERGE:
+                continue
+            ta = [e[0] for x in A_ for e in st["hills"][x[0]]["ev"]]; tb = [e[0] for x in B_ for e in st["hills"][x[0]]["ev"]]
+            tf = max(0.0, min(1.0, (KS_NONE - ks_dist(ta, tb)) / (KS_NONE - KS_FULL)))
+            if tf <= 0:
+                continue
+            mud = 0.0 if v < CLEAR else (v - CLEAR) / (MERGE - CLEAR)
+            sp[f"{ks_[i]}|{ks_[j]}"] = [round(tf * (1.0 if mud == 0 else 0.3 + 0.7 * (1 - mud)), 3), round(v, 3), round(mud, 3)]
+    if sp:
+        rec["splits"] = sp
+    steps_out.append(rec)
+ranks_out = {"h": {str(k): round(v, 6) for k, v in hill_rank.items()}, "s": {k: round(v, 6) for k, v in stream_rank.items()}}
+
 used = {al[0] for ep in month_out + week_out for lst in ep.get("cells", {}).values() for c in lst for al in c[3]}
+used |= {al[0] for st in steps_out for lst in st.get("hills", {}).values() for c in lst for al in c[3]}
 strand_tab = {str(i): [STRANDS[i]] for i in sorted(used)}   # names only: no per-album scores in the page
 
 out = OUTPUT / "river" / f"epochs_{args.baseline}.json"
@@ -600,7 +832,7 @@ meta = {"names": NAMES, "baseline": args.baseline, "built": datetime.now(timezon
         "unmatched_plays": missing, "valence_deadzone_interim": args.valence_deadzone,
         "archetype_assignment": "octant (signs)", "min_month": args.min_month, "min_week": args.min_week,
         "archetypes": ARCH, "engine": "parametrics v5.6 §3-§7 (Python replay)"}
-out.write_text(json.dumps({"meta": meta, "albums": strand_tab, "months": month_out, "weeks": week_out}, separators=(",", ":")), encoding="utf-8")
+out.write_text(json.dumps({"meta": meta, "albums": strand_tab, "months": month_out, "weeks": week_out, "steps": steps_out, "ranks": ranks_out}, separators=(",", ":")), encoding="utf-8")
 page = OUTPUT / "river" / "river.html"
 tpl = (pathlib.Path(__file__).parent / "river.html").read_text(encoding="utf-8")
 page.write_text(tpl.replace("/*__DATA__*/null", out.read_text(encoding="utf-8")), encoding="utf-8")

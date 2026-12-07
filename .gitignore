@@ -14,3 +14,6 @@ tree.txt
 # River screenshots live in Moodwave-data/graphics-testing (private)
 graphics-testing/
 river-tests/
+
+# files the Claude app drops into the project
+Claude outputs/

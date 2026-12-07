@@ -17,7 +17,7 @@ h1{font-size:18px;margin:0;font-weight:650;letter-spacing:.2px}
 .stat{color:var(--mute);font-size:13px}
 #wrap{overflow-x:auto;overflow-y:hidden;padding:0 16px 4px}
 canvas{display:block}
-#tip{position:fixed;pointer-events:none;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:13px;display:none;max-width:260px;box-shadow:0 6px 24px rgba(60,40,10,.18)}
+#tip{position:fixed;pointer-events:none;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:13px;display:none;max-width:280px;box-shadow:0 6px 24px rgba(60,40,10,.18)}
 #tip b{display:block;margin-bottom:2px}
 #tip i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px}
 .legend{display:flex;flex-wrap:wrap;gap:6px 14px;padding:6px 16px 14px;color:var(--mute);font-size:13px}
@@ -28,33 +28,20 @@ canvas{display:block}
 <body>
 <header>
   <h1>Moodwave · River</h1>
-  <div class="seg" id="gran"><button data-g="m" class="on">Monthly</button><button data-g="w">Weekly</button></div>
-  <label class="stat">blend <input type="range" id="blend" min="0.15" max="0.9" step="0.05" value="0.45" style="vertical-align:middle"> <span id="bv">0.45</span></label>
-  <div class="seg" id="flw"><button data-f="1">Flow</button><button data-f="0" class="on">Calm</button></div>
   <div class="seg" id="isl"><button data-i="black" class="on">Black islands</button><button data-i="sand">Sand</button></div>
   <span class="stat" id="stat"></span>
 </header>
 <div id="wrap"><canvas id="c"></canvas></div>
 <div class="legend" id="legend"></div>
-<p class="note">The cube is cut into 512 sectors (eight steps of 0.25 per axis). Each period's music forms up to four streams, each at least a quarter of the plays (usually two or three), ordered brightest on top. Inside a stream, each band is a sector with at least a tenth of its plays (smaller ones count toward the nearest); a calm stream shows up to three, a busier one pairs neighbouring sectors into fewer, blended bands. Colours: each family's colour sits in the core of its octant, gets more intense toward the outer edge, and blends toward the neighbouring family near each border, most of all near the very middle ("blend" sets how much). Names follow the same idea: inner, core and outer name per family (e.g. Reluctant, Resonant, Anthemic Triumph). Hover a band for its name and albums. Faded stretches have too little data. Where two streams ran side by side while sitting far apart in the cube, the river splits; the gap grows with the distance between them, and thin channels braid across it when the split is muddy (many plays in between).</p>
+<p class="note">Your listening, read every two days over the two weeks before (wider when you listened less; gaps where there was too little music). Where your music is dense in the cube, it forms hills; hills joined without a real valley between them are one stream, and each hill is a band inside it, coloured by where its summit sits: the eight corner colours, staying pure deep in their corner, crossing over near the walls, and turning brown only right in the middle. Two streams with a valley between them, played at the same time, split the river: a black island, with thin channels across it when the valley isn't empty. Streams keep their place over time. Where your listening kept moving the river bends; where the same music came back over and over it lies still like a pond. Hover for names and albums.</p>
 <div id="tip"></div>
 <script>
 const DATA = /*__DATA__*/null;
-// streams = the period's groups of at least 25 % of the plays (A0 brightest, top), see build_epochs.py streams
-const LANES = ["A0","A1","A2","A3"];
-// families (octants by sign); the colour is the octant's core colour, names per sector come from DATA.meta.names
-const ARCH = {AT:["Triumph","#8f8cf2"], PA:["Adrenaline","#f8741f"], DE:["Euphoria","#8a2be2"], CC:["Serenity","#eab63a"],
-              MN:["Nostalgia","#23409e"], DV:["Void","#4b4f59"], AC:["Catharsis","#ff1820"], AF:["Friction","#39e05a"]};
-const STATE = {fluid:"moving", rigidity:"stuck", fractionation:"scattered", neutral:"not enough data"};
-const MONTH_W = 18, H = 320, MID = H/2, MAXW = 150;
-const cv = document.getElementById("c"), ctx = cv.getContext("2d"), tip = document.getElementById("tip");
-let gran = "m", segs = [], pts = [];
-const maxPlays = {m: Math.max(...DATA.months.map(e=>e.plays)), w: Math.max(...DATA.weeks.map(e=>e.plays))};
-// ---- continuous colour (parametrics Eq. 18-20, mixed in OKLab): the eight archetype colours are the cube's corners.
-// Per axis, p = clamp(1/2 + s/(2·η)): deep inside an octant only its corner counts; within η of a wall the
-// neighbouring corner across that wall blends in. η = BLEND (try 0.3 … 0.6).
-let BLEND = 0.45;
+// ---- palette: the eight corners (nudged 7 Dec 2026) and the brown centre; colour by gravity wells (rendering-spec §1)
+const ARCH = {AT:["Triumph","#9c98fe"], PA:["Adrenaline","#fe670a"], DE:["Euphoria","#9203fb"], CC:["Serenity","#fbca70"],
+              MN:["Nostalgia","#02258d"], DV:["Void","#373c46"], AC:["Catharsis","#dd0023"], AF:["Friction","#01e816"]};
 const CORNER = {"000":"MN","001":"DV","010":"AC","011":"AF","100":"CC","101":"DE","110":"PA","111":"AT"};
+const CENTER = "#6b4a2b", BROWN_SIGMA = 0.22;
 const lin = c => (c/=255) <= 0.04045 ? c/12.92 : Math.pow((c+0.055)/1.055, 2.4);
 const unlin = c => 255*Math.max(0, Math.min(1, c <= 0.0031308 ? 12.92*c : 1.055*Math.pow(c, 1/2.4) - 0.055));
 function toLab(hex){ const [r,g,b] = [1,3,5].map(i=>lin(parseInt(hex.slice(i,i+2),16)));
@@ -64,246 +51,132 @@ function toLab(hex){ const [r,g,b] = [1,3,5].map(i=>lin(parseInt(hex.slice(i,i+2
 function fromLab([L,a,b]){ const l=(L+0.3963377774*a+0.2158037573*b)**3, m=(L-0.1055613458*a-0.0638541728*b)**3, s=(L-0.0894841775*a-1.2914855480*b)**3;
   return [4.0767416621*l-3.3077115913*m+0.2309699292*s, -1.2684380046*l+2.6097574011*m-0.3413193965*s, -0.0041960863*l-0.7034186147*m+1.7076147010*s].map(unlin).map(Math.round); }
 const LAB = {}; for(const [bits,k] of Object.entries(CORNER)) LAB[bits] = toLab(ARCH[k][1]);
-// ---- 512 sector colours (rendering-spec §1). Sector = 8 bins of 0.25 per axis; inside its octant each axis has a
-// step from 1 (next to zero) to 4 (at the edge). Per axis the colour blends toward the octant across that axis's
-// wall: step 1 strongly, step 2 a little, steps 3-4 not at all, so 3/3/3 is exactly the palette colour, 1/1/1
-// blends most (~35 % at the default slider, plus a touch of the brown centre) and wall sectors show which side
-// they border. Step 4 pushes outward: more chroma per axis at the edge. "blend" scales all blend amounts.
-const CENTER = ["#6b4a2b", "Neither (centre)"];
-const LAB_C = toLab(CENTER[0]);
-const STEP_BLEND = {1: 0.134, 2: 0.053, 3: 0, 4: 0}, PUSH = 0.06, BROWN_111 = 0.15;
-const sectorOf = v => v.map(x=>Math.min(7, Math.max(0, Math.floor((x+1)/0.25))));
-let colCache = new Map();
-function sectorColor(idx){
-  const key = idx.join(",");
-  if(colCache.has(key)) return colCache.get(key);
-  const own = idx.map(i=>i>=4 ? "1" : "0"), step = idx.map(i=>i>=4 ? i-3 : 4-i), sc = BLEND/0.45;
-  const p = step.map(st=>1 - Math.min(0.5, STEP_BLEND[st]*sc));           // weight on the own side per axis
+const LAB_C = toLab(CENTER);
+const ease = t => { t = t*t*(3-2*t); return t*t*(3-2*t); };     // steep wells: a corner's colour holds, crosses near the wall
+const colCache = new Map();
+function cubeLab(v){
+  const p = v.map(x=>ease(Math.max(0, Math.min(1, (x+1)/2))));
   let out = [0,0,0];
   for(const bits of Object.keys(CORNER)){
-    const w = [0,1,2].reduce((t,i)=>t*(bits[i]===own[i] ? p[i] : 1-p[i]), 1);
+    const w = [0,1,2].reduce((t,i)=>t*(bits[i]==="1" ? p[i] : 1-p[i]), 1);
     if(w) out = out.map((c,i)=>c + w*LAB[bits][i]);
   }
-  if(step.every(st=>st===1)){ const wb = Math.min(0.5, BROWN_111*sc); out = out.map((c,i)=>(1-wb)*c + wb*LAB_C[i]); }
-  const n4 = step.filter(st=>st===4).length;
-  if(n4){ const f = 1 + PUSH*n4; out = [out[0], out[1]*f, out[2]*f]; }
-  const col = `rgb(${fromLab(out)})`; colCache.set(key, col); return col;
+  const r = Math.hypot(v[0],v[1],v[2]), wc = Math.exp(-((r/BROWN_SIGMA)**2));   // the brown well: by distance, bell curve
+  return out.map((c,i)=>(1-wc)*c + wc*LAB_C[i]);
 }
-const cubeColor = v => sectorColor(sectorOf(v));
-const domState = e => Object.entries(e.states||{}).sort((a,b)=>b[1]-a[1])[0]?.[0] || "neutral";
-
-function lanesOf(e){                       // arm shares (small arms are already merged into the kept ones)
-  const out = {}; for(const [k,a] of Object.entries(e.arms||{})) out[k] = a[0];
-  const t = Object.values(out).reduce((x,y)=>x+y,0); if(t) for(const k in out) out[k] /= t;
-  return out;
-}
-const armVec = (p,k) => ((p.s.e.arms||{})[k]||[])[1];
-const armName = (p,k) => { const n = ((p.s.e.arms||{})[k]||[])[2]; return n && n!=="N" ? n : "Neither (centre)"; };
+function cubeColor(v){ const k = v.map(x=>x.toFixed(2)).join(","); if(colCache.has(k)) return colCache.get(k);
+  const c = `rgb(${fromLab(cubeLab(v))})`; colCache.set(k, c); return c; }
+function crestOf(v){ const lab = cubeLab(v); lab[0] = Math.min(1, lab[0]+0.07); return `rgb(${fromLab(lab)})`; }
+// ---- names: sector of the summit (512 sectors, rendering-spec §1)
+const NAMES = (DATA.meta||{}).names || {};
+function nameOf(v){ const idx = v.map(x=>Math.min(7, Math.max(0, Math.floor((x+1)/0.25))));
+  const bits = idx.map(i=>i>=4?"1":"0").join(""), st = idx.reduce((t,i)=>t+(i>=4?i-3:4-i),0);
+  if(Math.hypot(...v) < 0.15) return "Neither (centre)";
+  return (NAMES[bits]||["?","?","?"])[st<=4 ? 0 : st>=11 ? 2 : 1]; }
+const ALBUMS = DATA.albums || {};
+const esc = t => String(t).replace(/[&<>]/g, ch=>({"&":"&amp;","<":"&lt;",">":"&gt;"})[ch]);
+// ---- layout
+const STEP_W = 1.2, H = 320, MID = H/2, MAXW = 150;
+const POND = 0.75, BEND_MAX = 25, BEND_PX = 108;
+const STEPS = DATA.steps, SRANK = DATA.ranks.s, HRANK = DATA.ranks.h;
+const LANES = Object.keys(SRANK).sort((a,b)=>SRANK[a]-SRANK[b]);
+const cv = document.getElementById("c"), ctx = cv.getContext("2d"), tip = document.getElementById("tip");
+let pts = [], ISLAND = "black";
+const perDay = s => s.pause ? 0 : s.plays / s.days;
+const maxPD = Math.max(...STEPS.map(perDay));
+const splitOf = (s, a, b) => { const sp = s.splits||{}; return sp[a+"|"+b] || sp[b+"|"+a]; };
+const gapOf = (v, w) => Math.min((30 + 78*Math.max(0, 1 - v[1]/0.33)) * (0.5 + 0.5*v[0]), 1.8*w + 18);
 function build(){
-  segs = []; let x = 0;
-  const weeksBy = {}; for(const w of DATA.weeks) (weeksBy[w.month] ||= []).push(w);
-  for(const m of DATA.months){
-    if(gran==="w" && m.weekly_ok && weeksBy[m.id]){
-      const ws = weeksBy[m.id], ww = MONTH_W/ws.length;
-      for(const w of ws){ segs.push({e:w, kind:"w", x0:x, x1:x+ww}); x+=ww; }
-    } else { segs.push({e:m, kind:"m", x0:x, x1:x+MONTH_W}); x+=MONTH_W; }
+  const raw = STEPS.map(s=>({w: s.pause ? 0 : 3 + (MAXW-3)*Math.sqrt(perDay(s)/maxPD)}));
+  // meander and ponds from settledness (rendering-spec §2.3)
+  const sc = STEPS.map(s=>s.pause || s.settle==null ? null : s.settle);
+  const pond = sc.map(v=>v!=null && v>=POND), move = sc.map(v=>v==null ? 0 : Math.max(0, Math.min(1, (POND-v)/POND)));
+  const off = STEPS.map(()=>0); let dir = 1, i0 = 0;
+  while(i0 < STEPS.length){
+    if(sc[i0]==null || pond[i0]){ i0++; continue; }
+    let i1 = i0; while(i1+1 < STEPS.length && sc[i1+1]!=null && !pond[i1+1] && (i1+1-i0)*STEP_W <= BEND_PX) i1++;
+    const amp = BEND_MAX * move.slice(i0,i1+1).reduce((t,v)=>t+v,0)/(i1-i0+1), len = (i1-i0+1);
+    for(let j=i0;j<=i1;j++) off[j] = dir*amp*Math.sin(Math.PI*(j-i0+0.5)/len);
+    dir = -dir; i0 = i1+1;
   }
-  // per epoch: total width, centre (valence lift, lightly smoothed), lane edges in fixed order
-  const raw = segs.map(s=>({w: s.e.plays ? 3 + (MAXW-3)*Math.sqrt(s.e.plays/maxPlays[s.kind]) : 0,
-                            v: s.e.supported && s.e.mean ? s.e.mean[0] : null}));
-  pts = segs.map((s,i)=>{
-    const y = MID, lanes = lanesOf(s.e), edges = {};   // valence no longer moves the river (rendering-spec §2)
-    // splits: a gap between neighbouring streams, as wide as split strength x (distance between their centres)
-    const present = LANES.filter(k=>lanes[k]>0), sp = s.e.splits||{}, gaps = [];
-    for(let j=0;j<present.length-1;j++){ const key = present[j]+"|"+present[j+1], v = sp[key];
-      if(v) gaps.push({after:present[j], before:present[j+1], key, g: (0.5+0.5*v[0])*gapW(v[1], raw[i].w), str:v[0], d:v[1], mud:v[2]}); }
-    const tot = raw[i].w + gaps.reduce((t,g)=>t+g.g,0);
+  const offS = off.map((v,i)=>{ let t=0, n=0; for(let j=i-4;j<=i+4;j++) if(off[j]!=null){ t+=off[j]; n++; } return t/n; });
+  for(let i=0;i<raw.length;i++) if(pond[i]){ let t=0, n=0; for(let j=i-3;j<=i+3;j++) if(pond[j]){ t+=raw[j].w; n++; } raw[i].ws = t/n; }
+  for(const r of raw) if(r.ws!=null) r.w = r.ws;
+  pts = STEPS.map((s,i)=>{
+    const lanes = {}; for(const [k,a] of Object.entries(s.streams||{})) lanes[k] = a[0];
+    const present = LANES.filter(k=>lanes[k]>0), gaps = [];
+    for(let j=0;j<present.length-1;j++){ const v = splitOf(s, present[j], present[j+1]);
+      if(v) gaps.push({after:present[j], before:present[j+1], key:present[j]+"|"+present[j+1], g:gapOf(v, raw[i].w), mud:v[2], str:v[0]}); }
+    const tot = raw[i].w + gaps.reduce((t,g)=>t+g.g,0), y = MID + offS[i], edges = {};
     let top = y - tot/2;
     for(const k of LANES){ const h = (lanes[k]||0)*raw[i].w; edges[k] = [top, top+h]; top += h;
       const g = gaps.find(g=>g.after===k); if(g) top += g.g; }
-    return {i, x:(s.x0+s.x1)/2, y, w:raw[i].w, lanes, edges, gaps, s};
+    return {i, x: i*STEP_W, y, w: raw[i].w, lanes, edges, gaps, s};
   });
-  return x;
+  return STEPS.length*STEP_W;
 }
-// gap of a split: GAP0 at distance 1.0, wider with distance, capped, never wider than the river is broad
-const GAP0 = 30, GAPK = 120, GAPMAX = 108;
-const gapW = (d, w) => Math.min(GAPMAX, GAP0 + GAPK*Math.max(0, d-1), 1.8*w + 18);
-// deterministic randomness for rivulets: a small generator seeded from the epoch and the stream pair
+// ---- bands (hills) inside a stream; order = hill ranks (a hill keeps its place)
+const hillsOf = (p,k) => p.lanes[k] ? ((p.s.hills||{})[k]||[]) : [];
+function fracs(p,k){ const l = hillsOf(p,k), t = l.reduce((s,x)=>s+x[1],0); return new Map(t ? l.map(x=>[x[0], x[1]/t]) : []); }
+function mixFr(p,q,k){ const hp = p.edges[k][1]-p.edges[k][0], hq = q.edges[k][1]-q.edges[k][0], fp = fracs(p,k), fq = fracs(q,k), o = new Map();
+  if(hp+hq<=0) return o; for(const id of new Set([...fp.keys(), ...fq.keys()])) o.set(id, (hp*(fp.get(id)||0) + hq*(fq.get(id)||0))/(hp+hq)); return o; }
+function stack(top, bot, f, ids){ const o = new Map(); let y = top; const h = bot-top; for(const id of ids){ const d = (f.get(id)||0)*h; o.set(id,[y,y+d]); y+=d; } return o; }
+const summitOf = (p,k,id) => { const h = hillsOf(p,k).find(x=>x[0]===id); return h ? h[2] : null; };
+function drawLane(k, a, b, c, xa, xc){
+  const ids = [...new Set([...hillsOf(a,k), ...hillsOf(b,k), ...hillsOf(c,k)].map(x=>x[0]))].sort((u,v)=>(HRANK[u]??0)-(HRANK[v]??0));
+  if(!ids.length) return;
+  const [at,ab]=a.edges[k], [bt,bb]=b.edges[k], [ct,cb]=c.edges[k], fb = fracs(b,k);
+  const L = stack((at+bt)/2, (ab+bb)/2, a===b ? fb : mixFr(a,b,k), ids), C = stack(bt, bb, fb, ids), R = stack((bt+ct)/2, (bb+cb)/2, c===b ? fb : mixFr(b,c,k), ids);
+  for(const id of ids){
+    const [lt,lb]=L.get(id), [mt,mb]=C.get(id), [rt,rb]=R.get(id);
+    if(lb-lt<0.05 && mb-mt<0.05 && rb-rt<0.05) continue;
+    const v = summitOf(b,k,id) || summitOf(a,k,id) || summitOf(c,k,id) || [0,0,0];
+    ctx.beginPath(); ctx.moveTo(xa,lt); ctx.quadraticCurveTo(b.x,mt,xc,rt); ctx.lineTo(xc,rb); ctx.quadraticCurveTo(b.x,mb,xa,lb); ctx.closePath();
+    ctx.fillStyle = cubeColor(v); ctx.fill();
+    const th = Math.min((mb-mt)*0.45, 7);
+    if(th > 0.6){ ctx.save(); ctx.fillStyle = crestOf(v);
+      for(const [f,al] of [[1,0.22],[0.66,0.26],[0.33,0.32]]){
+        ctx.beginPath(); ctx.moveTo(xa,lt); ctx.quadraticCurveTo(b.x,mt,xc,rt); ctx.lineTo(xc,rt+th*f); ctx.quadraticCurveTo(b.x,mt+th*f,xa,lt+th*f); ctx.closePath();
+        ctx.globalAlpha = al; ctx.fill(); }
+      ctx.restore(); }
+  }
+}
+// ---- islands: one polygon per run of a split; black with a white shoreline (or sand), rivulets across muddy ones
+const SAND_DRY = toLab("#f8f0dd"), SAND_WET = toLab("#d6c096"), INK = toLab("#000000"), INK_MUD = toLab("#2e2620");
 function seeded(str){ let h = 2166136261; for(const ch of str){ h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); }
   return ()=>{ h += 0x6D2B79F5; let t = h; t = Math.imul(t ^ t>>>15, t | 1); t ^= t + Math.imul(t ^ t>>>7, t | 61); return ((t ^ t>>>14)>>>0)/4294967296; }; }
-// islands: the ground between split streams, two styles to compare (header toggle):
-// "black": pitch black with a thin white outline; muddy splits lighten toward a dark grey-brown
-// "sand":  clear split = dry, pale sand; muddy split = wet, darker sand
-let ISLAND = "black";
-const SAND_DRY = toLab("#f8f0dd"), SAND_WET = toLab("#d6c096"), INK = toLab("#000000"), INK_MUD = toLab("#2e2620");
-function drawIslands(a, b, c, xa, xc){
-  const keys = new Set([...(a.gaps||[]), ...(b.gaps||[]), ...(c.gaps||[])].map(g=>g.key));
-  for(const key of keys){
-    const [up, lo] = key.split("|");
-    const g = (b.gaps||[]).find(g=>g.key===key) || (a.gaps||[]).find(g=>g.key===key) || (c.gaps||[]).find(g=>g.key===key);
-    const lt = (a.edges[up][1]+b.edges[up][1])/2, mt = b.edges[up][1], rt = (b.edges[up][1]+c.edges[up][1])/2;
-    const lb = (a.edges[lo][0]+b.edges[lo][0])/2, mb = b.edges[lo][0], rb = (b.edges[lo][0]+c.edges[lo][0])/2;
-    if(lb-lt<0.05 && mb-mt<0.05 && rb-rt<0.05) continue;
-    const m = Math.max(0, Math.min(1, g.mud));
-    const [c0, c1] = ISLAND === "black" ? [INK, INK_MUD] : [SAND_DRY, SAND_WET];
-    ctx.fillStyle = `rgb(${fromLab(c0.map((x,i)=>x*(1-m)+c1[i]*m))})`;
-    ctx.beginPath(); ctx.moveTo(xa,lt); ctx.quadraticCurveTo(b.x,mt,xc,rt);
-    ctx.lineTo(xc,rb); ctx.quadraticCurveTo(b.x,mb,xa,lb); ctx.closePath(); ctx.fill();
-    if(ISLAND === "black"){                 // thin white shore: only along the two banks, not across the segment ends
-      ctx.save(); ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 0.8;
-      ctx.beginPath(); ctx.moveTo(xa,lt); ctx.quadraticCurveTo(b.x,mt,xc,rt); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(xa,lb); ctx.quadraticCurveTo(b.x,mb,xc,rb); ctx.stroke(); ctx.restore();
-    }
+function drawIslands(){
+  const runs = [];
+  for(let i=0;i<pts.length;i++) for(const g of pts[i].gaps){
+    const r = runs.find(r=>r.key===g.key && r.end===i-1);
+    if(r){ r.end = i; r.mud.push(g.mud); } else runs.push({key:g.key, up:g.after, lo:g.before, start:i, end:i, mud:[g.mud]});
   }
-}
-function islandPath(a, b, c, key, xa, xc){
-  const [up, lo] = key.split("|");
-  const lt = (a.edges[up][1]+b.edges[up][1])/2, mt = b.edges[up][1], rt = (b.edges[up][1]+c.edges[up][1])/2;
-  const lb = (a.edges[lo][0]+b.edges[lo][0])/2, mb = b.edges[lo][0], rb = (b.edges[lo][0]+c.edges[lo][0])/2;
-  ctx.beginPath(); ctx.moveTo(xa,lt); ctx.quadraticCurveTo(b.x,mt,xc,rt);
-  ctx.lineTo(xc,rb); ctx.quadraticCurveTo(b.x,mb,xa,lb); ctx.closePath();
-}
-function drawRivulets(a, b, c, xa, xc){       // muddy split: thin channels braid across the island, clipped to it
-  for(const g of b.gaps||[]){
-    if(g.mud <= 0 || g.g < 2) continue;
-    const r = seeded((b.s.e.id||"")+g.key), n = Math.round(2 + 4*g.mud);
-    const yTop = b.edges[g.after][1], yBot = b.edges[g.before][0];
-    const va = armVec(b,g.after)||[0,0,0], vb = armVec(b,g.before)||[0,0,0];
-    ctx.save(); islandPath(a, b, c, g.key, xa, xc); ctx.clip(); ctx.lineCap = "round";
-    for(let q=0;q<n;q++){
-      const x0 = xa + (0.05 + 0.9*r())*(xc-xa), dx = (r()<0.5?-1:1)*(6 + 12*r()), wv = (r()-0.5)*8;
-      const mix = 0.25 + 0.5*r();
-      ctx.strokeStyle = cubeColor(va.map((x,i)=>x*(1-mix)+vb[i]*mix)); ctx.globalAlpha *= 0.95;
-      ctx.lineWidth = 1.1 + 1.4*r();
-      ctx.beginPath(); ctx.moveTo(x0, yTop-1);
-      ctx.bezierCurveTo(x0+wv, yTop+(yBot-yTop)*0.35, x0+dx-wv, yTop+(yBot-yTop)*0.65, x0+dx, yBot+1); ctx.stroke();
-      ctx.globalAlpha /= 0.95;
-    }
-    ctx.restore();
-  }
-}
-function seg(xa, xb, xc, ya, yb, yc){          // quadratic piece through the midpoints, controlled by the epoch point
-  return [xa, ya, xb, yb, xc, yc];
-}
-// ---- sub-streams: each lane is its archetype's region split in 8 around the archetype's centre (above/below
-// on V, E, T). A band is as wide as its share of the lane's plays and coloured from the mean position of its plays
-// (colour slide), so bands facing the corner stay pure and bands facing a neighbour tilt toward it.
-// Order top to bottom changes one axis at a time (brighter half on top), so neighbouring bands look alike.
-// At a period border the mix is the height-weighted blend of both periods, so bands taper instead of jumping.
-const ALBUMS = DATA.albums || {};
-// order through the 512 sectors: texture changes slowest (synthetic on top), then valence, then energy, as a snake,
-// so each step moves one bin on one axis and neighbouring bands look alike
-const ORDER = (()=>{ const o=[], d=[7,6,5,4,3,2,1,0], u=[0,1,2,3,4,5,6,7];
-  d.forEach((k,kk)=>{ (kk%2 ? u : d).forEach((i,ii)=>{ ((kk*8+ii)%2 ? u : d).forEach(j=>o.push(i*64+j*8+k)); }); }); return o; })();
-const RANK = Object.fromEntries(ORDER.map((c,i)=>[c,i]));
-const NAMES = (DATA.meta||{}).names || {};
-function sectorName(q){ const idx=[q>>6,(q>>3)&7,q&7], bits=idx.map(i=>i>=4?"1":"0").join(""), st=idx.reduce((t,i)=>t+(i>=4?i-3:4-i),0);
-  return (NAMES[bits]||["?","?","?"])[st<=4 ? 0 : st>=11 ? 2 : 1]; }
-const CELL_WORDS = q => sectorName(q);
-function cellsOf(p, k){ return p.lanes[k] ? ((p.s.e.cells||{})[k]||[]) : []; }
-function fracs(p, k){
-  const lst = cellsOf(p,k), tot = lst.reduce((t,x)=>t+x[1],0);
-  return new Map(tot ? lst.map(x=>[x[0], x[1]/tot]) : []);
-}
-function cellVec(p, k, c){ const x = cellsOf(p,k).find(x=>x[0]===c); return x ? x[2] : null; }
-function stack(top, bot, f, ids){
-  const out = new Map(); let y = top; const h = bot-top;
-  for(const id of ids){ const d = (f.get(id)||0)*h; out.set(id,[y,y+d]); y += d; }
-  return out;
-}
-function mixFr(p, q, k){
-  const hp = p.edges[k][1]-p.edges[k][0], hq = q.edges[k][1]-q.edges[k][0], fp = fracs(p,k), fq = fracs(q,k), out = new Map();
-  if(hp+hq <= 0) return out;
-  for(const id of new Set([...fp.keys(), ...fq.keys()])) out.set(id, (hp*(fp.get(id)||0) + hq*(fq.get(id)||0))/(hp+hq));
-  return out;
-}
-const CREST = 0.07;                           // lightness lift along the top of each band (OKLab L), the "wave crest"
-function crestOf(col){ const m = col.match(/\d+/g).map(Number);
-  const lab = toLab("#"+m.map(x=>x.toString(16).padStart(2,"0")).join("")); lab[0] = Math.min(1, lab[0]+CREST); return `rgb(${fromLab(lab)})`; }
-function crestColor(v){ const m = cubeColor(v).match(/\d+/g).map(Number); 
-  const lab = toLab("#"+m.map(x=>x.toString(16).padStart(2,"0")).join("")); lab[0] = Math.min(1, lab[0]+CREST); return `rgb(${fromLab(lab)})`; }
-// band edges are sampled as polylines (NS points per period), so later effects can bend them
-const NS = 10;
-function qpts(xa, xm, xc, y0, y1, y2){
-  const o = []; for(let i=0;i<=NS;i++){ const t = i/NS, u = 1-t;
-    o.push([u*u*xa + 2*t*u*xm + t*t*xc, u*u*y0 + 2*t*u*y1 + t*t*y2, t]); } return o;
-}
-const lerp3 = (l,m,r,t) => t < 0.5 ? l + (m-l)*2*t : m + (r-m)*(2*t-1);
-// ---- inner flow (rendering-spec §2.4): a period's bands get one extra point per time slice (months 4, weeks 3)
-// where the stream had enough plays (35 per 7 days; a substream needs 10 in the slice, else it keeps the period's
-// share). The bands swell and narrow with the real mix inside the period; calm periods stay parallel by themselves.
-// Smoothed with a Catmull-Rom curve through the points; borders between periods are unchanged.
-let FLOW = false;
-const FLOW_MIX = 0.5;
-function flowCols(k, a, b, c, xa, xc, L, R){
-  const fl = (b.s.e.flow||{})[k]; if(!FLOW || !fl) return null;
-  const fb = fracs(b,k);
-  // damping: a month is only 18 px wide, so 4 raw slices turn into vertical walls. Slices are merged into halves and
-  // each half is pulled halfway back to the period's mix (FLOW_MIX).
-  const toMap = x => x ? new Map(x) : null;
-  const avg = (m1, m2) => { if(!m1 && !m2) return null; const o = new Map();
-    for(const id of new Set([...(m1||fb).keys(), ...(m2||fb).keys()])) o.set(id, (((m1||fb).get(id)||0) + ((m2||fb).get(id)||0))/2); return o; };
-  const raw = fl.map(toMap), halves = raw.length >= 4 ? [avg(raw[0],raw[1]), avg(raw[2],raw[3])] : raw;
-  const damp = m => { if(!m) return fb; const o = new Map();
-    for(const id of new Set([...m.keys(), ...fb.keys()])) o.set(id, FLOW_MIX*(m.get(id)||0) + (1-FLOW_MIX)*(fb.get(id)||0)); return o; };
-  const n = halves.length;
-  const [at,ab]=a.edges[k], [bt,bb]=b.edges[k], [ct,cb]=c.edges[k];
-  const qy = (y0,y1,y2,t) => { const u = 1-t; return u*u*y0 + 2*t*u*y1 + t*t*y2; };
-  const cols = [{x:xa, map:L}];
-  for(let j=0;j<n;j++){
-    const t = (j+0.5)/n, x = xa + (xc-xa)*t;
-    const top = qy((at+bt)/2, bt, (bt+ct)/2, t), bot = qy((ab+bb)/2, bb, (bb+cb)/2, t);
-    cols.push({x, map: stack(top, bot, damp(halves[j]), ORDER)});
-  }
-  cols.push({x:xc, map:R});
-  return cols;
-}
-function catmull(P, steps){                  // P: [[x,y],...] -> dense polyline through all points
-  const o = [];
-  for(let i=0;i<P.length-1;i++){
-    const p0 = P[Math.max(0,i-1)], p1 = P[i], p2 = P[i+1], p3 = P[Math.min(P.length-1,i+2)];
-    for(let sI=0;sI<steps;sI++){ const t = sI/steps, t2 = t*t, t3 = t2*t;
-      const y = 0.5*((2*p1[1]) + (-p0[1]+p2[1])*t + (2*p0[1]-5*p1[1]+4*p2[1]-p3[1])*t2 + (-p0[1]+3*p1[1]-3*p2[1]+p3[1])*t3);
-      o.push([p1[0] + (p2[0]-p1[0])*t, y]); }
-  }
-  o.push(P[P.length-1].slice()); return o;
-}
-function drawCells(k, a, b, c, xa, xc){
-  const ids = ORDER;
-  const [at,ab]=a.edges[k], [bt,bb]=b.edges[k], [ct,cb]=c.edges[k], fb = fracs(b,k);
-  const L = stack((at+bt)/2, (ab+bb)/2, a===b ? fb : mixFr(a,b,k), ids);
-  const C = stack(bt, bb, fb, ids);
-  const R = stack((bt+ct)/2, (bb+cb)/2, c===b ? fb : mixFr(b,c,k), ids);
-  const live = ids.filter(id=>{ const [lt,lb]=L.get(id), [mt,mb]=C.get(id), [rt,rb]=R.get(id); return !(lb-lt<0.05 && mb-mt<0.05 && rb-rt<0.05); });
-  if(!live.length) return;
-  const cols = flowCols(k, a, b, c, xa, xc, L, R);
-  for(const id of live){
-    const [lt,lb]=L.get(id), [mt,mb]=C.get(id), [rt,rb]=R.get(id);
-    let top, bot;
-    if(cols){ top = catmull(cols.map(q=>[q.x, q.map.get(id)[0]]), 5); bot = catmull(cols.map(q=>[q.x, q.map.get(id)[1]]), 5); }
-    else { top = qpts(xa,b.x,xc,lt,mt,rt); bot = qpts(xa,b.x,xc,lb,mb,rb); }
-    ctx.beginPath(); ctx.moveTo(top[0][0], top[0][1]);
-    for(const [x,y] of top) ctx.lineTo(x,y);
-    for(let i=bot.length-1;i>=0;i--) ctx.lineTo(bot[i][0], bot[i][1]);
-    ctx.closePath();
-    const col = sectorColor([id>>6,(id>>3)&7,id&7]);   // a band is one sector: one fixed colour, no seams
-    ctx.fillStyle = col; ctx.fill();
-    // crest: the top of the band a little lighter, fading down into it, following the top edge
-    const thk = top.map((p,i)=>Math.max(0, Math.min((bot[i][1]-p[1])*0.45, 7)));
-    if(Math.max(...thk) > 0.6){
-      ctx.fillStyle = crestOf(col);
-      const save = ctx.globalAlpha;
-      for(const [f,al] of [[1,0.22],[0.66,0.26],[0.33,0.32]]){
-        ctx.beginPath(); ctx.moveTo(top[0][0], top[0][1]);
-        for(const [x,y] of top) ctx.lineTo(x,y);
-        for(let i=top.length-1;i>=0;i--){ const [x,y] = top[i]; ctx.lineTo(x, y + thk[i]*f); }
-        ctx.closePath(); ctx.globalAlpha = save*al; ctx.fill();
+  for(const r of runs){
+    const s0 = Math.max(0, r.start-1), s1 = Math.min(pts.length-1, r.end+1), top = [], bot = [];
+    for(let i=s0;i<=s1;i++){ const p = pts[i], inside = i>=r.start && i<=r.end;
+      const u = p.edges[r.up][1], l = p.edges[r.lo][0]; const m = (u+l)/2;
+      top.push([p.x, inside ? u : m]); bot.push([p.x, inside ? l : m]); }
+    const mud = r.mud.reduce((t,v)=>t+v,0)/r.mud.length;
+    const path = ()=>{ ctx.beginPath(); ctx.moveTo(...top[0]); for(const q of top) ctx.lineTo(...q); for(let j=bot.length-1;j>=0;j--) ctx.lineTo(...bot[j]); ctx.closePath(); };
+    const [c0,c1] = ISLAND === "black" ? [INK, INK_MUD] : [SAND_DRY, SAND_WET];
+    path(); ctx.fillStyle = `rgb(${fromLab(c0.map((x,i)=>x*(1-mud)+c1[i]*mud))})`; ctx.fill();
+    if(ISLAND === "black"){ ctx.save(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 0.8;
+      ctx.beginPath(); ctx.moveTo(...top[0]); for(const q of top) ctx.lineTo(...q); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(...bot[0]); for(const q of bot) ctx.lineTo(...q); ctx.stroke(); ctx.restore(); }
+    if(mud > 0){                                  // rivulets: about one per ten days of muddy split, clipped to the island
+      const rnd = seeded(r.key + STEPS[r.start].start), n = Math.max(1, Math.round((r.end-r.start+1)*mud/5));
+      ctx.save(); path(); ctx.clip(); ctx.lineCap = "round";
+      for(let q=0;q<n;q++){
+        const i = r.start + Math.floor(rnd()*(r.end-r.start+1)), p = pts[i], yt = p.edges[r.up][1], yb = p.edges[r.lo][0];
+        const va = (p.s.streams[r.up]||[])[1]||[0,0,0], vb = (p.s.streams[r.lo]||[])[1]||[0,0,0], t = 0.3+0.4*rnd();
+        ctx.strokeStyle = cubeColor(va.map((x,j)=>x*(1-t)+vb[j]*t)); ctx.lineWidth = 1.2 + 1.6*rnd();
+        const dx = (rnd()<0.5?-1:1)*(6+12*rnd()), wv = (rnd()-0.5)*8;
+        ctx.beginPath(); ctx.moveTo(p.x, yt-1); ctx.bezierCurveTo(p.x+wv, yt+(yb-yt)*0.35, p.x+dx-wv, yt+(yb-yt)*0.65, p.x+dx, yb+1); ctx.stroke();
       }
-      ctx.globalAlpha = save;
+      ctx.restore();
     }
   }
 }
-
 function draw(){
   const total = build(), dpr = window.devicePixelRatio||1;
   cv.width = (total+40)*dpr; cv.height = (H+30)*dpr; cv.style.width = (total+40)+"px"; cv.style.height = (H+30)+"px";
@@ -311,69 +184,53 @@ function draw(){
   const css = getComputedStyle(document.body);
   ctx.font = "11px -apple-system,Segoe UI,sans-serif";
   let lastYear = null;
-  for(const p of pts){ const y=(p.s.e.id||"").slice(0,4); if(y!==lastYear){ lastYear=y;
-      ctx.strokeStyle=css.getPropertyValue("--line"); ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(p.s.x0,8); ctx.lineTo(p.s.x0,H); ctx.stroke();
-      ctx.fillStyle=css.getPropertyValue("--mute"); ctx.fillText(y, p.s.x0+3, H+18); } }
-  ctx.strokeStyle=css.getPropertyValue("--line"); ctx.setLineDash([3,4]); ctx.beginPath(); ctx.moveTo(0,MID); ctx.lineTo(total,MID); ctx.stroke(); ctx.setLineDash([]);
+  for(const p of pts){ const y = p.s.start.slice(0,4); if(y!==lastYear){ lastYear = y;
+    ctx.strokeStyle = css.getPropertyValue("--line"); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(p.x,8); ctx.lineTo(p.x,H); ctx.stroke();
+    ctx.fillStyle = css.getPropertyValue("--mute"); ctx.fillText(y, p.x+3, H+18); } }
   for(let i=0;i<pts.length;i++){
     const a = pts[i-1]||pts[i], b = pts[i], c = pts[i+1]||pts[i];
-    const xa = (a.x+b.x)/2 - 0.6, xc = (b.x+c.x)/2 + 0.6;
-    if(!b.s.e.plays){                      // no listening at all: a dotted thread, never a guessed colour
-      ctx.setLineDash([2,3]); ctx.strokeStyle="rgba(120,100,70,.55)"; ctx.lineWidth=1;
-      ctx.beginPath(); ctx.moveTo(xa,(a.y+b.y)/2); ctx.lineTo(xc,(b.y+c.y)/2); ctx.stroke(); ctx.setLineDash([]); continue;
+    const xa = (a.x+b.x)/2 - 0.4, xc = (b.x+c.x)/2 + 0.4;
+    if(b.s.pause){
+      if(i % 3 === 0){ ctx.fillStyle = "rgba(120,100,70,.45)"; ctx.fillRect(b.x, MID-0.5, 1, 1); }
+      continue;
     }
-    const faded = !b.s.e.supported;
-    ctx.globalAlpha = faded ? 0.28 : 1;
     for(const k of LANES){
       const [at,ab]=a.edges[k], [bt,bb]=b.edges[k], [ct,cb]=c.edges[k];
       if(bb-bt<=0.01 && ab-at<=0.01 && cb-ct<=0.01) continue;
-      drawCells(k, a, b, c, xa, xc);
+      drawLane(k, a, b, c, xa, xc);
     }
-    drawIslands(a, b, c, xa, xc);
-    drawRivulets(a, b, c, xa, xc);
-    ctx.globalAlpha = 1;
   }
-  const weeks = segs.filter(s=>s.kind==="w").length;
-  document.getElementById("stat").textContent = gran==="w"
-    ? `${weeks} weeks in ${DATA.months.filter(m=>m.weekly_ok).length} months, the rest monthly`
-    : `${segs.length} months · ${DATA.months.filter(m=>m.supported).length} with enough data · ${DATA.meta.plays.toLocaleString()} plays`;
+  drawIslands();
+  const act = STEPS.filter(s=>!s.pause);
+  document.getElementById("stat").textContent = `${act.length} readings every 2 days · ${act.filter(s=>s.splits).length} with a split · ${DATA.meta.plays.toLocaleString()} plays`;
 }
-function laneAlbums(p, y){
-  const k = LANES.find(k=>p.lanes[k] && y>=p.edges[k][0] && y<=p.edges[k][1]); if(!k) return "";
-  const C = stack(p.edges[k][0], p.edges[k][1], fracs(p,k), ORDER);
-  const c = ORDER.find(id=>{ const [t,b]=C.get(id); return y>=t && y<=b && b>t; }); if(c==null) return "";
-  const cell = cellsOf(p,k).find(x=>x[0]===c), tot = cellsOf(p,k).reduce((t,x)=>t+x[1],0);
-  const esc = t => t.replace(/[&<>]/g, ch=>({"&":"&amp;","<":"&lt;",">":"&gt;"})[ch]);
-  return `<div style="margin-top:6px;padding-top:6px;border-top:1px solid var(--line)">`+
-    `<span style="font-weight:600">Stream: ${armName(p,k)} · ${Math.round(100*(p.lanes[k]||0))}%</span>`+
-    `<br><i style="background:${sectorColor([c>>6,(c>>3)&7,c&7])}"></i>${(cell[4]||[c]).length>1 ? (cell[4].map(sectorName).join(" + ")) : CELL_WORDS(c)} · ${Math.round(100*cell[1]/tot)}% of the stream`+
-    cell[3].map(([id,n])=>`<br>${esc((ALBUMS[id]||["?"])[0])} · ${Math.round(n)}`).join("")+`</div>`;
+function hover(p, y){
+  const s = p.s; if(s.pause) return `<b>${s.start}</b>Too little music (a pause)`;
+  const end = new Date(Date.parse(s.start) + s.days*86400000).toISOString().slice(0,10);
+  let html = `<b>${s.start} – ${end}</b>${s.plays} plays over ${s.days} days`;
+  if(s.settle!=null) html += `<br>Settledness ${Math.round(100*s.settle)} / 100${s.settle>=POND ? " (pond)" : ""}`;
+  const ks = LANES.filter(k=>p.lanes[k]);
+  for(const k of ks){ const a = s.streams[k]; html += `<br><i style="background:${cubeColor(a[1])}"></i>${esc(a[2])} · ${Math.round(100*a[0])}%`; }
+  for(const g of p.gaps) html += `<br>${g.mud>0.5 ? "Muddy split" : "Split"} between ${esc(s.streams[g.after][2])} and ${esc(s.streams[g.before][2])}`;
+  const k = ks.find(k=>y>=p.edges[k][0] && y<=p.edges[k][1]);
+  if(k){
+    const ids = hillsOf(p,k).map(x=>x[0]).sort((u,v)=>(HRANK[u]??0)-(HRANK[v]??0)), C = stack(p.edges[k][0], p.edges[k][1], fracs(p,k), ids);
+    const id = ids.find(id=>{ const [t,b] = C.get(id); return y>=t && y<=b; }), h = hillsOf(p,k).find(x=>x[0]===id);
+    if(h){ const tot = hillsOf(p,k).reduce((t,x)=>t+x[1],0);
+      html += `<div style="margin-top:6px;padding-top:6px;border-top:1px solid var(--line)"><i style="background:${cubeColor(h[2])}"></i><span style="font-weight:600">${esc(nameOf(h[2]))}</span> · ${Math.round(100*h[1]/tot)}% of the stream`+
+        h[3].map(([a,n])=>`<br>${esc((ALBUMS[a]||["?"])[0])} · ${n}`).join("")+`</div>`; }
+  }
+  return html;
 }
 cv.addEventListener("mousemove", ev=>{
-  const r = cv.getBoundingClientRect(), x = ev.clientX - r.left - 20, my = ev.clientY - r.top;
-  const p = pts.find(p=>x>=p.s.x0 && x<p.s.x1);
-  if(!p){ tip.style.display="none"; return; }
-  const e = p.s.e, n = Object.entries(e.arch_n||{}).filter(([k])=>k!=="N").sort((a,b)=>b[1]-a[1]);
-  const tot = Object.values(e.arch_n||{}).reduce((t,v)=>t+v,0);
-  tip.innerHTML = `<b>${p.s.kind==="w" ? "Week of "+e.start : e.id}</b>${e.plays} plays${e.supported?"":" · too little data"}<br>`+
-    n.slice(0,4).map(([k,v])=>`<i style="background:${(e.arch_v||{})[k] ? cubeColor(e.arch_v[k]) : ARCH[k][1]}"></i>${ARCH[k][0]} ${Math.round(100*v/tot)}%`).join("<br>")+
-    ((e.arch_n||{}).N ? `<br><span style="opacity:.6">neutral / ambivalent ${Math.round(100*e.arch_n.N/tot)}%</span>` : "")+
-    (e.settle ? (e.settle.score==null ? `<br>Settledness: still learning your rhythm` :
-      `<br>Settledness: ${Math.round(100*e.settle.score)} / 100 ${e.settle.score>=0.75 ? "(pond)" : e.settle.score<=0.35 ? "(moving)" : ""}`) +
-      `<br><span style="opacity:.6">repeats ${Math.round(100*e.settle.rep)}% · new ${Math.round(100*e.settle.new)}% · back after a year ${Math.round(100*e.settle.back)}%</span>` : "") +
-    (p.gaps||[]).map(g=>`<br>${g.mud>0.5 ? "Muddy split" : "Split"} between ${armName(p,g.after)} and ${armName(p,g.before)}`).join("") + laneAlbums(p, my);
-  tip.style.display="block"; tip.style.left=Math.min(ev.clientX+14, innerWidth-280)+"px"; tip.style.top=(ev.clientY+14)+"px";
+  const r = cv.getBoundingClientRect(), x = ev.clientX - r.left - 20, y = ev.clientY - r.top;
+  const p = pts[Math.max(0, Math.min(pts.length-1, Math.round(x/STEP_W)))]; if(!p){ tip.style.display="none"; return; }
+  tip.innerHTML = hover(p, y); tip.style.display = "block";
+  tip.style.left = Math.min(ev.clientX+14, innerWidth-300)+"px"; tip.style.top = (ev.clientY+14)+"px";
 });
 cv.addEventListener("mouseleave", ()=>tip.style.display="none");
-document.getElementById("gran").onclick = e=>{ const g=e.target.dataset?.g; if(!g||g===gran) return; gran=g;
-  document.querySelectorAll("#gran button").forEach(b=>b.classList.toggle("on", b.dataset.g===g)); draw(); };
 document.getElementById("legend").innerHTML = Object.keys(ARCH).map(k=>`<span><i style="background:${ARCH[k][1]}"></i>${ARCH[k][0]}</span>`).join("")
-  + `<span><i style="background:${CENTER[0]}"></i>${CENTER[1]}</span>`;
-document.getElementById("blend").oninput = e=>{ BLEND = +e.target.value; colCache = new Map(); document.getElementById("bv").textContent = BLEND.toFixed(2);
-  const sl = document.getElementById("wrap").scrollLeft; draw(); document.getElementById("wrap").scrollLeft = sl; };
-document.querySelectorAll("#flw button").forEach(bt=>bt.onclick=()=>{ FLOW = bt.dataset.f === "1";
-  document.querySelectorAll("#flw button").forEach(x=>x.classList.toggle("on", x===bt));
-  const sl = document.getElementById("wrap").scrollLeft; draw(); document.getElementById("wrap").scrollLeft = sl; });
+  + `<span><i style="background:${CENTER}"></i>Neither (centre)</span>`;
 document.querySelectorAll("#isl button").forEach(bt=>bt.onclick=()=>{ ISLAND = bt.dataset.i;
   document.querySelectorAll("#isl button").forEach(x=>x.classList.toggle("on", x===bt));
   const sl = document.getElementById("wrap").scrollLeft; draw(); document.getElementById("wrap").scrollLeft = sl; });
