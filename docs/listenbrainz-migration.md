@@ -10,7 +10,7 @@ stay research-only (non-commercial licence). The old service is not named in new
 ## Done
 
 - **History moved:** 104,298 listens (2005-02 .. 2026-12-01) on ListenBrainz (user ex0bit),
-  `research/scripts/listenbrainz/export_listens.py`. Manual additions: `Output/manual_scrobbles.csv`.
+  `research/scripts/listenbrainz/export_listens.py`. Manual additions: `personal/manual_scrobbles.csv` in the private data repo.
 - **Tag archive frozen:** `Output/sources/tag_archive/` (`tag_archive_2026-11.db`, CSVs, `manifest.json`
   with counts and SHA-256). 4,699 artists / 2,417 albums / 140 tracks with tags. Read-only, never refetched.
 - **C# sync:** `Tools/ListenBrainzClient.cs`, `ListenBrainzParser.cs`, `ListenBrainzSync.cs` replace the old
