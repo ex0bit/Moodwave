@@ -45,7 +45,20 @@ if (string.IsNullOrWhiteSpace(configData.ListenBrainz.User))
 }
 
 // -= Initializing Main Infrastructure =-
-var dbPath = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "Output", "scrobbles.db");
+// `--user NAME`: another ListenBrainz user's public listens, in a library of their own under Output/users/NAME/
+// (scrobbles.db, work/, baselines/, river/). Your own library (config.json) stays untouched. Sources (Discogs,
+// tag archive, AcousticBrainz) are shared from Output/sources/.
+int ui = Array.IndexOf(args, "--user");
+string? otherUser = ui >= 0 && ui + 1 < args.Length ? args[ui + 1].Trim() : null;
+if (ui >= 0 && string.IsNullOrWhiteSpace(otherUser))
+{
+    Console.WriteLine("--user needs a ListenBrainz user name.");
+    return;
+}
+var outRoot = otherUser is null
+    ? Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "Output")
+    : Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "Output", "users", otherUser);
+var dbPath = Path.Combine(outRoot, "scrobbles.db");
 Directory.CreateDirectory(Path.GetDirectoryName(dbPath)!);
 
 // -= Scoring only: `dotnet run -- --score [--no-tags] [--overrides]` =-
@@ -71,7 +84,7 @@ if (args.Contains("--score"))
     var scored = new TagScoringRun(lexicon).Run(
         scrobbleRows,
         (level, key) => allTags.TryGetValue((level, key), out var tags) ? tags : null);
-    var vectorsPath = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "Output", "work", "track_vectors_csharp.csv");
+    var vectorsPath = Path.Combine(outRoot, "work", "track_vectors_csharp.csv");
     TagScoringRun.WriteCsv(vectorsPath, scored);
     Console.WriteLine($"Lexicon: {lexicon.TagCount} tags, {lexicon.AliasCount} aliases, {lexicon.StopCount} stop tags, {lexicon.PatternCount} patterns.");
     Console.WriteLine($"Scored {scored.Count:N0} tracks from {scrobbleRows.Count:N0} scrobbles -> {Path.GetFullPath(vectorsPath)}");
@@ -98,7 +111,7 @@ if (args.Contains("--score"))
         (level, key) => allTags.TryGetValue((level, key), out var tags) ? tags : null,
         moods,
         options);
-    var mergedPath = Path.Combine(outputDir, "work", product ? "track_vectors_product_csharp.csv" : "track_vectors_merged_csharp.csv");
+    var mergedPath = Path.Combine(outRoot, "work", product ? "track_vectors_product_csharp.csv" : "track_vectors_merged_csharp.csv");
     MergedScoringRun.WriteCsv(mergedPath, merged);
     Console.WriteLine($"{(product ? "Product chain (Discogs only)" : "Merged with Discogs")} ({catalog.AlbumMaster.Count:N0} matched albums), {lanesFile}" +
                       $"{(options.Overrides is null ? "" : $", {options.Overrides.Count} album exceptions")} -> {Path.GetFullPath(mergedPath)}");
@@ -115,7 +128,7 @@ if (args.Contains("--river"))
     int bi = Array.IndexOf(args, "--baseline");
     var baseline = bi >= 0 && bi + 1 < args.Length ? args[bi + 1] : "product_v0.6d_ov";
     var root = Path.Combine(AppContext.BaseDirectory, "..", "..", "..");
-    var vectors = Path.Combine(root, "Output", "baselines", baseline, "track_vectors_merged.csv");
+    var vectors = Path.Combine(outRoot, "baselines", baseline, "track_vectors_merged.csv");
     if (!File.Exists(vectors))
     {
         Console.WriteLine($"No baseline at {Path.GetFullPath(vectors)}.");
@@ -124,7 +137,7 @@ if (args.Contains("--river"))
     var watch = System.Diagnostics.Stopwatch.StartNew();
     var riverInput = Moodwave.River.RiverInput.Build(new ScrobbleStore(dbPath).GetAllChronological(), vectors);
     var (riverJson, fine, monthly) = Moodwave.River.RiverOutput.Build(riverInput, baseline);
-    var riverDir = Path.Combine(root, "Output", "river");
+    var riverDir = Path.Combine(outRoot, "river");
     Directory.CreateDirectory(riverDir);
     File.WriteAllText(Path.Combine(riverDir, "river_csharp.json"), riverJson);
     var template = File.ReadAllText(Path.Combine(root, "scripts", "river", "river.html"));
@@ -137,8 +150,9 @@ if (args.Contains("--river"))
 }
 
 var store = new ScrobbleStore(dbPath);
+var lbUser = otherUser ?? configData.ListenBrainz.User;
 var syncEngine = new ListenBrainzSync(
-    new ListenBrainzClient(configData.ListenBrainz.User, configData.ListenBrainz.Token), store, new ListenBrainzParser());
+    new ListenBrainzClient(lbUser, configData.ListenBrainz.Token), store, new ListenBrainzParser());
 
 // Progress reporter implementation
 var progress = new Progress<SyncProgress>(p =>
@@ -156,7 +170,7 @@ Console.CancelKeyPress += (_, e) =>
 
 try
 {
-    Console.WriteLine($"Syncing listens of ListenBrainz user {configData.ListenBrainz.User}...");
+    Console.WriteLine($"Syncing listens of ListenBrainz user {lbUser} -> {Path.GetFullPath(dbPath)}...");
     var result = await syncEngine.SyncAsync(progress, cts.Token, forceFull: args.Contains("--full-sync"));
     Console.WriteLine($"\nSync completed. Level run: {result.HighestLevelRun}. Inserted: {result.Inserted}, Deleted: {result.Deleted}. Local listens: {store.TotalCount():N0}.");
 
@@ -187,7 +201,7 @@ catch (Exception ex)
 // -= Last.fm tags (only with --lastfm-tags: Last.fm's API needs a Pro account since 1 Dec 2026) =-
 // The tags already in scrobbles.db stay the frozen Last.fm cache; new music is scored from Discogs.
 // -= Tag sync: artists -> albums -> frequently played tracks (skip with --no-tags) =-
-if (args.Contains("--lastfm-tags") && !string.IsNullOrWhiteSpace(configData.LastFm.ApiKey) && !cts.IsCancellationRequested)
+if (otherUser is null && args.Contains("--lastfm-tags") && !string.IsNullOrWhiteSpace(configData.LastFm.ApiKey) && !cts.IsCancellationRequested)
 {
     var client = new LastFmClient(configData.LastFm.BaseUrl, configData.LastFm.User, configData.LastFm.ApiKey);
     var tagSync = new TagSync(client, new TagStore(dbPath), new TagParser());
