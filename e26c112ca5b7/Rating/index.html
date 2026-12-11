@@ -34,7 +34,7 @@ h1{font-size:18px;margin:0;font-weight:650;letter-spacing:.2px}
 .dots i.on{background:var(--acc)}
 .panel{margin-top:14px;border-top:1px dashed var(--line);padding-top:14px;display:none}
 .panel.on{display:block}
-input[type=search]{width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit}
+input[type=search]{width:100%;padding:10px 12px;margin-top:16px;margin-bottom:16px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit}
 .hits{margin-top:8px;max-height:240px;overflow:auto}
 .hits button{display:block;width:100%;text-align:left;border:0;background:none;color:var(--ink);padding:7px 8px;border-radius:8px;cursor:pointer;font:inherit;font-size:14px}
 .hits button:hover{background:var(--accs)}
@@ -43,7 +43,7 @@ input[type=search]{width:100%;padding:10px 12px;border-radius:10px;border:1px so
 .done td{padding:5px 4px;border-bottom:1px solid var(--line)}
 .done td.n{text-align:right;font-variant-numeric:tabular-nums;color:var(--mute)}
 .note{color:var(--warn);font-size:13px}
-.intro{color:var(--mute);font-size:14px;margin:-6px 0 14px}
+.intro{color:var(--mute);font-size:14px;margin:-6px 0 14px;white-space: pre-line;}
 .navwrap{display:flex;gap:8px;align-items:center;position:relative}
 .help{width:30px;height:30px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--mute);font:inherit;font-size:14px;font-weight:650;cursor:pointer;padding:0}
 .help[aria-expanded=true]{border-color:var(--acc);color:var(--acc)}
@@ -81,11 +81,11 @@ const TEXT = {
     title:"Moodwave · rate your albums",
     ax:{
       v:{name:"Valence", lo:"darker, sadder, bitterer", hi:"brighter, happier, warmer", ask:"Which of these does this album feel most like?",
-         intro:"How light or heavy does the music feel at heart?<br> +1 is warm, happy, light; −1 is bitter, sad, heavy. Go by the sound, not the lyrics."},
+         intro:"How light or heavy does the music feel at heart?\n +1 is warm, happy, light; −1 is bitter, sad, heavy.\m Go by the sound, not the lyrics."},
       e:{name:"Energy", lo:"calmer, stiller", hi:"more intense, driving", ask:"Which of these is this album closest to in energy?",
-         intro:"How hard does the music push? +1 is intense, driving, loud; −1 is calm, still, soft. This is intensity, not danceability: a slow doom riff can carry a lot of energy, a gentle disco track very little."},
+         intro:"How hard does the music push?\n +1 is intense, driving, loud; −1 is calm, still, soft.\n This is intensity, not danceability: a slow doom riff can carry a lot of energy, a gentle disco track very little."},
       t:{name:"Texture", lo:"more tactile, played, a room", hi:"more ethereal, synthetic, floating", ask:"Which of these is this album closest to in texture?",
-         intro:"Can you hear people playing it, or does it float? −1 is tactile: hands, strings, skins, amps, breath, a room; +1 is ethereal: synthetic, floating, spacious, electronic. Distorted guitars are tactile, EDM is ethereal."}
+         intro:"Can you hear people playing it, or does it float?\n −1 is tactile: hands, strings, skins, amps, breath, a room; +1 is ethereal: synthetic, floating, spacious, electronic.\n Distorted guitars are tactile, EDM is ethereal."}
     },
     help:"Three axes that have nothing to do with each other: they stand at right angles, like length, width and height. An album can be dark and calm (a requiem), dark and loud (death metal), bright and loud (ska) or bright and calm (a lullaby). Rate each axis on its own: loud doesn't mean dark, and electronic doesn't mean happy.",
     helpLabel:"How the three axes relate",
