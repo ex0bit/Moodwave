@@ -1,0 +1,10 @@
+# Deploy: npx wrangler deploy   (or paste worker.js into a new Worker in the Cloudflare dashboard)
+# Secrets: npx wrangler secret put GITHUB_TOKEN ; npx wrangler secret put RATER_KEYS
+name = "moodwave-ratings"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+REPO = "ex0bit/Moodwave-data"
+BRANCH = "main"
+ALLOWED_ORIGIN = "https://ex0bit.github.io"

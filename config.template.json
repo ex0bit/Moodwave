@@ -16,5 +16,8 @@
     "RefreshToken": "",
     "RedirectUri": "http://127.0.0.1:8888/callback",
     "Timezone": "Europe/Berlin"
+  },
+  "Ratings": {
+    "RelayUrl": ""
   }
 }
