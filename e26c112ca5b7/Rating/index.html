@@ -108,7 +108,7 @@ const TEXT = {
     rater:n=>`Rater: ${n}`, setName:"Set your name",
     send:"Send answers", sending:"Sending…", sent:"Sent ✓", failed:s=>`Failed (${s})`, offline:"Failed (offline?)", export:"Export answers",
     unsent:n=>`${n} ${n===1?"answer":"answers"} not sent yet: until you send, they're only stored in this browser.`,
-    noSend:"Your answers are only stored in this browser: export them and send the file to Jens."
+    noSend:"Your answers are only stored in this browser: export them and send the file to Jay."
   },
   de:{
     title:"Moodwave · bewerte deine Alben",
@@ -133,7 +133,7 @@ const TEXT = {
     rater:n=>`Bewertet von: ${n}`, setName:"Namen eingeben",
     send:"Antworten senden", sending:"Sende…", sent:"Gesendet ✓", failed:s=>`Fehlgeschlagen (${s})`, offline:"Fehlgeschlagen (offline?)", export:"Antworten exportieren",
     unsent:n=>`${n} ${n===1?"Antwort":"Antworten"} noch nicht gesendet: Bis du sie sendest, liegen sie nur in diesem Browser.`,
-    noSend:"Deine Antworten liegen nur in diesem Browser: Exportiere sie und schick Jens die Datei."
+    noSend:"Deine Antworten liegen nur in diesem Browser: Exportiere sie und schick Jay die Datei."
   }
 };
 const L = TEXT[DATA.lang] || TEXT.en;
@@ -165,7 +165,7 @@ function refs(ax){
   for(const a of DATA.albums){
     let v = S.placements[ax][a.k]?.value ?? DATA.ear[ax][a.k];
     let kind = v===undefined ? null : "ear";
-    // another listener's page: Jens's energy lanes as references; the album stays in the queue, so they can disagree
+    // another listener's page: Jay's energy lanes as references; the album stays in the queue, so they can disagree
     if(v===undefined && DATA.ref?.[ax]?.[a.k]!==undefined){ v=DATA.ref[ax][a.k]; kind="lane"; }
     if(v===undefined && ax!=="v"){ v=a.eng[ax]; kind="engine"; }
     if(v!==undefined) out.push({k:a.k, val:v, kind, p:a.p});
@@ -312,7 +312,7 @@ const sendBtn=document.getElementById("send");
 if(SEND_URL){
   sendBtn.hidden=false;
   sendBtn.onclick=async()=>{
-    if(!S.rater){ askRater(); if(!S.rater) return; }
+    if(!S.rater && !DATA.send){ askRater(); if(!S.rater) return; }   // with the relay, the key names the rater
     sendBtn.disabled=true; sendBtn.textContent=L.sending;
     try{
       const headers={"Content-Type":"application/json"}; if(DATA.send?.key) headers["X-Moodwave-Key"]=DATA.send.key;
@@ -336,6 +336,7 @@ const showHelp=on=>{ pop.hidden=!on; helpBtn.setAttribute("aria-expanded", on?"t
 helpBtn.onclick=e=>{ e.stopPropagation(); showHelp(pop.hidden); };
 document.addEventListener("click",e=>{ if(!pop.hidden && !pop.contains(e.target) && e.target!==helpBtn) showHelp(false); });
 document.addEventListener("keydown",e=>{ if(e.key==="Escape") showHelp(false); });
+if(DATA.send) document.getElementById("rater").hidden=true;   // the relay key decides who is sending
 renderRater(); nextTarget(); render();
 })();
 </script>
