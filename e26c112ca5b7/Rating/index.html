@@ -91,7 +91,7 @@ async function unlock(env){
   const T = {en:{lead:"This page is locked. Enter the passphrase you got from Jay.", go:"Unlock", wrong:"That passphrase doesn't fit.", busy:"Unlocking…"},
              de:{lead:"Diese Seite ist gesperrt. Gib die Passphrase ein, die du von Jay bekommen hast.", go:"Entsperren", wrong:"Die Passphrase passt nicht.", busy:"Entsperre…"}}[env.lang] || {};
   const slot = "moodwave-pass:" + location.pathname;
-  const norm = p => (p||"").trim().toLowerCase().split(/[\s,;_\-]+/).filter(Boolean).join("-");
+  const norm = p => (p||"").normalize("NFC").trim().toLowerCase().split(/[\s,;_\-]+/).filter(Boolean).join("-");
   const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
   async function open(pass){
     const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pass), "PBKDF2", false, ["deriveKey"]);
