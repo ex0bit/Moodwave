@@ -1,0 +1,24 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <TargetFramework>net10.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <!-- Other projects and data folders live inside this folder; don't scan them at all
+             (tests/ is its own project, research/ is Python, Output/ holds ~14 GB of data). -->
+        <DefaultItemExcludes>$(DefaultItemExcludes);tests/**;Core/**;research/**;Output/**;docs/**;Z - origins/**</DefaultItemExcludes>
+    </PropertyGroup>
+
+    <!-- The app sees finished scores only; the scorer lives in the private Moodwave-data repo. -->
+    <ItemGroup>
+      <ProjectReference Include="Core/Moodwave.Core.csproj" />
+    </ItemGroup>
+
+    <ItemGroup>
+      <None Update="config.json">
+        <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+      </None>
+    </ItemGroup>
+
+</Project>

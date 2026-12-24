@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Moodwave rating</title>
+<style>
+:root{--bg:#f6f4ef;--card:#fff;--ink:#1d1b18;--mute:#6f6a62;--line:#e2ddd3;--acc:#3b5bdb;--accs:#e7ecfd;--warn:#b54708}
+@media (prefers-color-scheme:dark){:root{--bg:#141311;--card:#1e1c19;--ink:#ece8e1;--mute:#9a948a;--line:#34302a;--acc:#8ea2ff;--accs:#252b45;--warn:#f79009}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif}
+main{max-width:860px;margin:0 auto;padding:20px 16px 60px}
+header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:18px}
+h1{font-size:18px;margin:0;font-weight:650;letter-spacing:.2px}
+.tabs{display:flex;gap:6px}
+.tabs button,.btn{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:7px 14px;font:inherit;font-size:14px;cursor:pointer}
+.tabs button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn.primary{background:var(--acc);border-color:var(--acc);color:#fff}
+.stat{color:var(--mute);font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px}
+.q{color:var(--mute);font-size:14px;margin:0 0 6px}
+.target{font-size:24px;font-weight:650;margin:0}
+.target small{display:block;font-size:14px;font-weight:400;color:var(--mute);margin-top:2px}
+.scale{display:flex;justify-content:space-between;color:var(--mute);font-size:13px;margin:22px 2px 8px}
+.opts{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.opt{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:12px;padding:14px 12px;text-align:left;cursor:pointer;font:inherit;min-height:86px}
+.opt:hover{border-color:var(--acc);background:var(--accs)}
+.opt b{display:block;font-size:15px}
+.opt span{color:var(--mute);font-size:13px}
+.opt kbd{float:right;color:var(--mute);font-size:12px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px;align-items:center}
+.dots{display:flex;gap:5px;margin-left:auto}
+.dots i{width:8px;height:8px;border-radius:50%;background:var(--line)}
+.dots i.on{background:var(--acc)}
+.panel{margin-top:14px;border-top:1px dashed var(--line);padding-top:14px;display:none}
+.panel.on{display:block}
+input[type=search]{width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit}
+.hits{margin-top:8px;max-height:240px;overflow:auto}
+.hits button{display:block;width:100%;text-align:left;border:0;background:none;color:var(--ink);padding:7px 8px;border-radius:8px;cursor:pointer;font:inherit;font-size:14px}
+.hits button:hover{background:var(--accs)}
+.done{margin-top:18px}
+.done table{width:100%;border-collapse:collapse;font-size:14px}
+.done td{padding:5px 4px;border-bottom:1px solid var(--line)}
+.done td.n{text-align:right;font-variant-numeric:tabular-nums;color:var(--mute)}
+.note{color:var(--warn);font-size:13px}
+.intro{color:var(--mute);font-size:14px;margin:16px 0 20px;white-space:pre-line}
+.navwrap{display:flex;gap:8px;align-items:center;position:relative}
+.help{width:30px;height:30px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--mute);font:inherit;font-size:14px;font-weight:650;cursor:pointer;padding:0}
+.help[aria-expanded=true]{border-color:var(--acc);color:var(--acc)}
+.pop{position:absolute;top:40px;left:0;z-index:5;width:min(360px,calc(100vw - 32px));background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:14px;box-shadow:0 6px 24px rgba(0,0,0,.12)}
+.pop[hidden]{display:none}
+@media (max-width:560px){.opts{grid-template-columns:1fr}.target{font-size:20px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1 id="title">Moodwave · rate your albums</h1>
+  <div class="navwrap">
+    <div class="tabs" id="tabs"></div>
+    <button class="help" id="help" aria-expanded="false" aria-controls="pop">?</button>
+    <div class="pop" id="pop" role="dialog" hidden></div>
+  </div>
+  <div class="row" style="margin:0">
+    <span class="stat" id="stat"></span>
+    <button class="btn" id="rater" title="Your name, so your answers stay apart from other raters'"></button>
+    <button class="btn primary" id="send" hidden></button>
+    <button class="btn" id="export"></button>
+  </div>
+</header>
+<p class="note" id="unsent" hidden></p>
+<p class="intro" id="intro"></p>
+<div class="card" id="card"></div>
+<div class="done" id="done"></div>
+</main>
+<script>
+/*__UNLOCK__*/
+let DATA = /*__DATA__*/null;
+(async function boot(){
+// A local build holds its data; online it comes from the encrypted data.json next to the page, opened with the
+// passphrase the landing page keeps (scripts/site/).
+if(!DATA && typeof moodwaveData === "function") DATA = await moodwaveData();
+if(!DATA){ document.getElementById("card").innerHTML='<p class="q">This is the empty template: build the page first.</p>'; return; }
+// Texts per language (DATA.lang, set when the page is built). The axis texts follow the cheat sheet
+// in the private repo, so the page, the engine and the AI reviews mean the same thing.
+const TEXT = {
+  en:{
+    title:"Moodwave · rate your albums",
+    ax:{
+      v:{name:"Valence", lo:"darker, sadder, bitterer", hi:"brighter, happier, warmer", ask:"Which of these does this album feel most like?",
+         intro:"How light or heavy does the music feel at heart?\n+1 is warm, happy, light; −1 is bitter, sad, heavy.\nGo by the sound, not the lyrics."},
+      e:{name:"Energy", lo:"calmer, stiller", hi:"more intense, driving", ask:"Which of these is this album closest to in energy?",
+         intro:"How hard does the music push?\n+1 is intense, driving, loud; −1 is calm, still, soft.\nThis is intensity, not danceability: a slow doom riff can carry a lot of energy, a gentle disco track very little."},
+      t:{name:"Texture", lo:"more tactile, played, a room", hi:"more ethereal, synthetic, floating", ask:"Which of these is this album closest to in texture?",
+         intro:"Can you hear people playing it, or does it float?\n−1 is tactile: hands, strings, skins, amps, breath, a room; +1 is ethereal: synthetic, floating, spacious, electronic.\nDistorted guitars are tactile, EDM is ethereal."}
+    },
+    help:"Three axes that have nothing to do with each other: they stand at right angles, like length, width and height. An album can be dark and calm (a requiem), dark and loud (death metal), bright and loud (ska) or bright and calm (a lullaby). Rate each axis on its own: loud doesn't mean dark, and electronic doesn't mean happy.",
+    helpLabel:"How the three axes relate",
+    stat:(p,l)=>`${p} placed · ${l} to go`, nothing:n=>`Nothing left to rate on ${n}.`,
+    engineNote:"options marked · are engine values, not yet placed by ear",
+    qline:(n,q,ask)=>`${n} · question ${q} of 3 · ${ask}`, plays:p=>`${p} plays`,
+    notEnough:'Not enough reference albums near here yet; answer with what\'s shown or use "none of these".',
+    none:"None of these…", unk:"Don't know it", cant:"Can't say", undo:"Undo", much:x=>`Much ${x}`,
+    orPick:"…or pick one of your placed albums that fits better:", search:"Search your placed albums",
+    noMatch:"No placed album matches.", recent:n=>`Recently placed (${n})`,
+    raterPrompt:"Your name (so your answers stay apart from other raters):", raterTitle:"Your name, so your answers stay apart from other raters'",
+    rater:n=>`Rater: ${n}`, setName:"Set your name",
+    send:"Send answers", sending:"Sending…", sent:"Sent ✓", failed:s=>`Failed (${s})`, offline:"Failed (offline?)", export:"Export answers",
+    unsent:n=>`${n} ${n===1?"answer":"answers"} not sent yet: until you send, they're only stored in this browser.`,
+    noSend:"Your answers are only stored in this browser: export them and send the file to Jay."
+  },
+  de:{
+    title:"Moodwave · bewerte deine Alben",
+    ax:{
+      v:{name:"Valenz", lo:"dunkler, trauriger, bitterer", hi:"heller, fröhlicher, wärmer", ask:"Welchem dieser Alben fühlt sich dieses am ähnlichsten an?",
+         intro:"Wie hell oder dunkel fühlt sich die Musik im Kern an?\n+1 ist warm, fröhlich, leicht; −1 ist bitter, traurig, schwer.\nEs zählt der Klang, nicht der Text."},
+      e:{name:"Energie", lo:"ruhiger, stiller", hi:"intensiver, treibender", ask:"Welchem dieser Alben kommt es in der Energie am nächsten?",
+         intro:"Wie stark drückt die Musik?\n+1 ist intensiv, treibend, laut; −1 ist ruhig, still, sanft.\nGemeint ist Intensität, nicht Tanzbarkeit: Ein langsames Doom-Riff kann viel Energie haben, ein sanfter Disco-Track wenig."},
+      t:{name:"Textur", lo:"greifbarer, gespielt, ein Raum", hi:"ätherischer, synthetisch, schwebend", ask:"Welchem dieser Alben kommt es in der Textur am nächsten?",
+         intro:"Hört man Menschen spielen, oder schwebt es?\n−1 ist greifbar: Hände, Saiten, Felle, Verstärker, Atem, ein Raum; +1 ist ätherisch: synthetisch, schwebend, weit, elektronisch.\nVerzerrte Gitarren sind greifbar, EDM ist ätherisch."}
+    },
+    help:"Drei Achsen, die nichts miteinander zu tun haben: Sie stehen senkrecht aufeinander wie Länge, Breite und Höhe. Ein Album kann dunkel und ruhig sein (ein Requiem), dunkel und laut (Death Metal), hell und laut (Ska) oder hell und ruhig (ein Wiegenlied). Bewerte jede Achse für sich: „laut“ heißt nicht „dunkel“, und „elektronisch“ heißt nicht „fröhlich“.",
+    helpLabel:"Wie die drei Achsen zusammenhängen",
+    stat:(p,l)=>`${p} eingeordnet · ${l} offen`, nothing:n=>`Bei ${n} ist nichts mehr offen.`,
+    engineNote:"mit · markierte Optionen sind Werte der Engine, noch nicht nach Gehör eingeordnet",
+    qline:(n,q,ask)=>`${n} · Frage ${q} von 3 · ${ask}`, plays:p=>`${p}× gehört`,
+    notEnough:"Hier gibt es noch zu wenige Vergleichsalben; antworte mit dem, was da ist, oder nimm „Keins davon“.",
+    none:"Keins davon…", unk:"Kenn ich nicht", cant:"Kann ich nicht sagen", undo:"Zurück", much:x=>`Viel ${x}`,
+    orPick:"…oder such dir eins deiner eingeordneten Alben aus, das besser passt:", search:"Deine eingeordneten Alben durchsuchen",
+    noMatch:"Kein eingeordnetes Album passt.", recent:n=>`Zuletzt eingeordnet (${n})`,
+    raterPrompt:"Dein Name (damit deine Antworten getrennt von anderen bleiben):", raterTitle:"Dein Name, damit deine Antworten getrennt von anderen bleiben",
+    rater:n=>`Bewertet von: ${n}`, setName:"Namen eingeben",
+    send:"Antworten senden", sending:"Sende…", sent:"Gesendet ✓", failed:s=>`Fehlgeschlagen (${s})`, offline:"Fehlgeschlagen (offline?)", export:"Antworten exportieren",
+    unsent:n=>`${n} ${n===1?"Antwort":"Antworten"} noch nicht gesendet: Bis du sie sendest, liegen sie nur in diesem Browser.`,
+    noSend:"Deine Antworten liegen nur in diesem Browser: Exportiere sie und schick Jay die Datei."
+  }
+};
+const L = TEXT[DATA.lang] || TEXT.en;
+const AX = L.ax;
+// one store per listener: pages for different raters share the same origin (github.io)
+const SPACING=[0.2,0.1,0.05], SHIFT=[0.2,0.1,0], STORE="moodwave-rating-v0" + (DATA.user ? "-" + DATA.user : "");
+const byKey = Object.fromEntries(DATA.albums.map(a=>[a.k,a]));
+let S = load() || {axis:"v", rater:DATA.user||"", events:[], placements:{v:{},e:{},t:{}}, skipped:{v:{},e:{},t:{}}};
+const SEND_URL = DATA.send?.url || (location.protocol.startsWith("http") && location.pathname.startsWith("/r/") ? "answers" : null);
+function exportData(){
+  return {format:"moodwave-rating-v0", rater:S.rater||"anonymous", built:DATA.built, baseline:DATA.baseline,
+          exported:new Date().toISOString(), placements:S.placements, skipped:S.skipped, events:S.events};
+}
+function askRater(){
+  const n=prompt(L.raterPrompt, S.rater||"");
+  if(n!==null){ S.rater=n.trim().slice(0,32); save(); renderRater(); }
+}
+function renderRater(){ document.getElementById("rater").textContent = S.rater ? L.rater(S.rater) : L.setName; }
+let cur = null;   // {key, q, centre, opts, shift, level, log}
+
+function load(){ try{ return JSON.parse(localStorage.getItem(STORE)); }catch(e){ return null; } }
+function save(){ try{ localStorage.setItem(STORE, JSON.stringify(S)); }catch(e){} }
+const clip = x=>Math.max(-1,Math.min(1,x));
+const r3 = x=>Math.round(x*1000)/1000;
+
+// references: values placed by ear; energy/texture can also use current scores
+function refs(ax){
+  const out=[];
+  for(const a of DATA.albums){
+    let v = S.placements[ax][a.k]?.value ?? DATA.ear[ax][a.k];
+    let kind = v===undefined ? null : "ear";
+    // another listener's page: values given to them as references; the album stays in the queue, so they can disagree
+    if(v===undefined && DATA.ref?.[ax]?.[a.k]!==undefined){ v=DATA.ref[ax][a.k]; kind="given"; }
+    if(v===undefined && ax!=="v"){ v=a.eng[ax]; kind="engine"; }
+    if(v!==undefined) out.push({k:a.k, val:v, kind, p:a.p});
+  }
+  return out;
+}
+function queue(ax){
+  return DATA.albums.filter(a=>DATA.ear[ax][a.k]===undefined && !S.placements[ax][a.k] && !S.skipped[ax][a.k])
+                    .sort((x,y)=>y.p-x.p);
+}
+function pick(pool, target, win, used){
+  const free = pool.filter(r=>!used.has(r.k));
+  const inWin = free.filter(r=>Math.abs(r.val-target)<=win);
+  if(inWin.length) return inWin.sort((a,b)=>b.p-a.p)[0];
+  return free.sort((a,b)=>Math.abs(a.val-target)-Math.abs(b.val-target))[0];
+}
+function makeQuestion(){
+  const ax=S.axis, lvl=Math.min(2, cur.q + (Math.abs(cur.centre)>=0.85 && cur.q<2 ? 1:0));
+  const sp=SPACING[lvl], win=sp/2, sh=(Math.random()*2-1)*SHIFT[lvl];
+  const c=clip(cur.centre+sh);
+  const pool=refs(ax).filter(r=>r.k!==cur.key), used=new Set();
+  const A=pick(pool, clip(c-sp), win, used); if(A) used.add(A.k);
+  const C=pick(pool, clip(c+sp), win, used); if(C) used.add(C.k);
+  let B=null;
+  if(A&&C){
+    const mid=(A.val+C.val)/2;
+    const cand=pool.filter(r=>!used.has(r.k) && Math.abs(r.val-c)<=win);
+    B = (cand.length?cand:pool.filter(r=>!used.has(r.k))).sort((x,y)=>Math.abs(x.val-mid)-Math.abs(y.val-mid)||y.p-x.p)[0];
+  }
+  const opts=[A,B,C].filter(Boolean).sort((x,y)=>x.val-y.val);
+  cur.opts=opts; cur.shift=r3(sh); cur.level=lvl; cur.spacing=sp; cur.c=r3(c);
+}
+function nextTarget(){
+  const q=queue(S.axis);
+  if(!q.length){ cur=null; return; }
+  const a=q[0];
+  cur={key:a.k, q:0, centre:a.eng[S.axis], log:[]};
+  makeQuestion();
+}
+function record(answer, extra={}){
+  const ev={at:new Date().toISOString(), axis:S.axis, target:cur.key, q:cur.q+1, level:cur.level, centre:r3(cur.centre),
+            shift:cur.shift, spacing:cur.spacing, refs:cur.opts.map(o=>({k:o.k,val:r3(o.val),kind:o.kind})), answer, ...extra};
+  S.events.push(ev); cur.log.push(ev);
+}
+function answer(i){
+  const o=cur.opts[i]; record(["A","B","C"][cur.opts.length===3?i:i]+"", {chosen:o.k, chosen_val:r3(o.val)});
+  cur.centre=o.val; cur.q++;
+  if(cur.q>=3) return place();
+  makeQuestion(); save(); render();
+}
+function place(){
+  S.placements[S.axis][cur.key]={value:r3(cur.centre), at:new Date().toISOString(), questions:cur.log.length};
+  save(); nextTarget(); render();
+}
+function noneDir(d){
+  record("none:"+d); cur.centre=clip(cur.centre+(d==="higher"?0.4:-0.4)); cur.q=0; makeQuestion(); save(); render();
+}
+function nonePick(k){
+  const r=refs(S.axis).find(x=>x.k===k); record("none:"+k, {chosen:k, chosen_val:r3(r.val)});
+  cur.centre=r.val; cur.q++; if(cur.q>=3) return place(); makeQuestion(); save(); render();
+}
+function skip(why){ record(why); S.skipped[S.axis][cur.key]=why; save(); nextTarget(); render(); }
+function undo(){
+  if(!cur||!cur.log.length) return;
+  const ev=cur.log.pop(); S.events.splice(S.events.lastIndexOf(ev),1);
+  cur.centre=ev.centre; cur.q=ev.q-1; makeQuestion(); save(); render();
+}
+const name=k=>{const a=byKey[k]; return a?`${a.t}`:k;};
+const artist=k=>byKey[k]?.a||"";
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));}
+
+function render(){
+  document.getElementById("tabs").innerHTML=Object.entries(AX).map(([k,v])=>
+    `<button class="${k===S.axis?"on":""}" data-ax="${k}">${v.name}</button>`).join("");
+  const ax=S.axis, placed=Object.keys(S.placements[ax]).length, left=queue(ax).length;
+  document.getElementById("stat").textContent=L.stat(placed,left);
+  document.getElementById("intro").textContent=AX[ax].intro;
+  const card=document.getElementById("card");
+  if(!cur){ card.innerHTML=`<p class="q">${esc(L.nothing(AX[ax].name))}</p>`; renderDone(); return; }
+  const a=byKey[cur.key], A=AX[ax];
+  const engineNote = ax==="v" ? "" : `<span class="stat">${esc(L.engineNote)}</span>`;
+  card.innerHTML=`
+    <p class="q">${esc(L.qline(A.name,cur.q+1,A.ask))}</p>
+    <p class="target">${esc(a.t)}<small>${esc(a.a)} · ${esc(L.plays(a.p))}</small></p>
+    <div class="scale"><span>← ${A.lo}</span><span>${A.hi} →</span></div>
+    <div class="opts">${cur.opts.map((o,i)=>`<button class="opt" data-i="${i}"><kbd>${i+1}</kbd><b>${esc(name(o.k))}${o.kind==="engine"?" ·":""}</b><span>${esc(artist(o.k))}</span></button>`).join("")}</div>
+    ${cur.opts.length<3?`<p class="note">${esc(L.notEnough)}</p>`:""}
+    <div class="row">
+      <button class="btn" id="none">${esc(L.none)}</button>
+      <button class="btn" id="unk">${esc(L.unk)}</button>
+      <button class="btn" id="cant">${esc(L.cant)}</button>
+      <button class="btn" id="undo" ${cur.log.length?"":"disabled"}>${esc(L.undo)}</button>
+      <div class="dots">${[0,1,2].map(i=>`<i class="${i<cur.q?"on":""}"></i>`).join("")}</div>
+    </div>
+    ${engineNote}
+    <div class="panel" id="panel">
+      <div class="row" style="margin-top:0">
+        <button class="btn" id="lower">${esc(L.much(A.lo.split(",")[0]))}</button>
+        <button class="btn" id="higher">${esc(L.much(A.hi.split(",")[0]))}</button>
+      </div>
+      <p class="stat">${esc(L.orPick)}</p>
+      <input type="search" id="find" placeholder="${esc(L.search)}">
+      <div class="hits" id="hits"></div>
+    </div>`;
+  card.querySelectorAll(".opt").forEach(b=>b.onclick=()=>answer(+b.dataset.i));
+  card.querySelector("#none").onclick=()=>{document.getElementById("panel").classList.toggle("on"); document.getElementById("find").focus(); hits("");};
+  card.querySelector("#unk").onclick=()=>skip("unknown");
+  card.querySelector("#cant").onclick=()=>skip("cant_say");
+  card.querySelector("#undo").onclick=undo;
+  card.querySelector("#lower").onclick=()=>noneDir("lower");
+  card.querySelector("#higher").onclick=()=>noneDir("higher");
+  card.querySelector("#find").oninput=e=>hits(e.target.value);
+  renderDone();
+}
+function hits(q){
+  q=q.toLowerCase();
+  const list=refs(S.axis).filter(r=>r.kind==="ear" && r.k!==cur.key && (byKey[r.k].t+" "+byKey[r.k].a).toLowerCase().includes(q))
+                         .sort((a,b)=>b.p-a.p).slice(0,40);
+  const el=document.getElementById("hits");
+  el.innerHTML=list.map(r=>`<button data-k="${esc(r.k)}">${esc(name(r.k))} <span class="stat">— ${esc(artist(r.k))}</span></button>`).join("")||`<p class="stat">${esc(L.noMatch)}</p>`;
+  el.querySelectorAll("button").forEach(b=>b.onclick=()=>nonePick(b.dataset.k));
+}
+function renderUnsent(){
+  const el=document.getElementById("unsent");
+  if(!SEND_URL){ const any=Object.values(S.placements).some(d=>Object.keys(d).length); el.hidden=!any; el.textContent=L.noSend; return; }
+  const n=Object.values(S.placements).reduce((c,d)=>c+Object.values(d).filter(p=>p.at>(S.sentAt||"")).length,0);
+  el.hidden=!n; el.textContent=L.unsent(n);
+}
+function renderDone(){
+  renderUnsent();
+  const ax=S.axis, all={...(DATA.placed?.[ax]||{}), ...S.placements[ax]};
+  const rows=Object.entries(all).sort((a,b)=>(b[1].at||"").localeCompare(a[1].at||"")).slice(0,12);
+  document.getElementById("done").innerHTML = rows.length ? `<p class="stat">${esc(L.recent(AX[ax].name))}</p><table>${
+    rows.map(([k,p])=>`<tr><td>${esc(name(k))} <span class="stat">— ${esc(artist(k))}</span></td><td class="n">${p.value>0?"+":""}${p.value.toFixed(2)}</td></tr>`).join("")}</table>` : "";
+}
+document.getElementById("tabs").onclick=e=>{const ax=e.target.dataset?.ax; if(!ax||ax===S.axis) return; S.axis=ax; save(); nextTarget(); render();};
+document.getElementById("export").onclick=()=>{
+  const blob=new Blob([JSON.stringify(exportData(),null,1)],{type:"application/json"});
+  const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=`moodwave-answers-${new Date().toISOString().slice(0,16).replace(/[:T]/g,"-")}.json`; a.click();
+};
+document.addEventListener("keydown",e=>{ if(!cur||e.target.tagName==="INPUT") return; const i="123".indexOf(e.key); if(i>=0&&i<cur.opts.length) answer(i); });
+document.getElementById("rater").onclick=askRater;
+const sendBtn=document.getElementById("send");
+if(SEND_URL){
+  sendBtn.hidden=false;
+  sendBtn.onclick=async()=>{
+    if(!S.rater && !DATA.send){ askRater(); if(!S.rater) return; }   // with the relay, the key names the rater
+    sendBtn.disabled=true; sendBtn.textContent=L.sending;
+    try{
+      const headers={"Content-Type":"application/json"}; if(DATA.send?.key) headers["X-Moodwave-Key"]=DATA.send.key;
+      const r=await fetch(SEND_URL,{method:"POST",headers,body:JSON.stringify(exportData())});
+      sendBtn.textContent = r.ok ? L.sent : L.failed(r.status);
+      if(r.ok){ S.sentAt=new Date().toISOString(); save(); renderUnsent(); }
+    }catch(e){ sendBtn.textContent=L.offline; }
+    setTimeout(()=>{ sendBtn.textContent=L.send; sendBtn.disabled=false; }, 2500);
+  };
+}
+document.documentElement.lang = DATA.lang || "en";
+document.getElementById("title").textContent = L.title;
+document.title = L.title;
+document.getElementById("export").textContent = L.export;
+sendBtn.textContent = L.send;
+document.getElementById("rater").title = L.raterTitle;
+const helpBtn=document.getElementById("help"), pop=document.getElementById("pop");
+helpBtn.setAttribute("aria-label", L.helpLabel); helpBtn.title = L.helpLabel;
+pop.textContent = L.help;
+const showHelp=on=>{ pop.hidden=!on; helpBtn.setAttribute("aria-expanded", on?"true":"false"); };
+helpBtn.onclick=e=>{ e.stopPropagation(); showHelp(pop.hidden); };
+document.addEventListener("click",e=>{ if(!pop.hidden && !pop.contains(e.target) && e.target!==helpBtn) showHelp(false); });
+document.addEventListener("keydown",e=>{ if(e.key==="Escape") showHelp(false); });
+if(DATA.send) document.getElementById("rater").hidden=true;   // the relay key decides who is sending
+renderRater(); nextTarget(); render();
+})();
+</script>
+</body>
+</html>
