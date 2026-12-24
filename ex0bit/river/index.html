@@ -1,0 +1,442 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Moodwave River</title>
+<style>
+:root{--bg:#efe2c4;--panel:#f8efdb;--ink:#2b241a;--mute:#7a6c55;--line:#dccaa3;--acc:#2b241a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:16px 16px 6px}
+h1{font-size:18px;margin:0;font-weight:650;letter-spacing:.2px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;background:var(--panel)}
+.seg button{border:0;background:transparent;color:var(--ink);padding:6px 14px;font:inherit;font-size:14px;cursor:pointer}
+.seg button.on{background:var(--acc);color:var(--bg)}
+.stat{color:var(--mute);font-size:13px}
+#wrap{overflow-x:auto;overflow-y:hidden;padding:0 16px 4px}
+canvas{display:block}
+#tip{position:fixed;pointer-events:none;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:13px;display:none;max-width:280px;box-shadow:0 6px 24px rgba(60,40,10,.18)}
+#tip b{display:block;margin-bottom:2px}
+#tip i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;padding:6px 16px 14px;color:var(--mute);font-size:13px}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.note{padding:0 16px 20px;color:var(--mute);font-size:13px;max-width:900px}
+body.viewer .adjust{display:none!important}
+</style>
+</head>
+<body>
+<header>
+  <h1>Moodwave · River</h1>
+  <label class="stat adjust">smoothing <input type="range" id="sm" min="0" max="12" step="0.25" value="5" style="vertical-align:middle"> <span id="smv">5</span></label>
+  <label class="stat adjust" title="How a colour crosses to the neighbouring family: soft wash to hard cut. 50 = the spec's curve">corner to corner <input type="range" id="cc" min="0" max="100" step="1" value="50" style="vertical-align:middle"> <span id="ccv">50</span></label>
+  <label class="stat adjust" title="How far a corner's solid colour holds on the way to the centre: early fade to no fade. 50 = the spec's curve">corner to centre <input type="range" id="cz" min="0" max="100" step="1" value="50" style="vertical-align:middle"> <span id="czv">50</span></label>
+  <div class="seg adjust" id="ser"><button data-s="">2 weeks</button><button data-s="monthly">Monthly</button></div>
+  <div class="seg adjust" id="isl"><button data-i="black" class="on">Black islands</button><button data-i="sand">Sand</button></div>
+  <div class="seg adjust" id="shore"><button data-o="1" class="on">Shared shorelines</button><button data-o="">Separate bands</button></div>
+  <span class="stat" id="stat"></span>
+</header>
+<div id="wrap"><canvas id="c"></canvas></div>
+<div class="legend" id="legend"></div>
+<p class="note">Your listening, read every two days over the two weeks after (<span class="adjust">Monthly: every week over six weeks; </span>wider when you listened more, gaps where there was too little music). Where your music is dense in the cube, it forms hills; hills joined without a real valley between them are one stream, and each hill is a band inside it, coloured by where its summit sits: the eight corner colours, staying pure deep in their corner, crossing over near the walls, and turning brown only right in the middle. Two streams with a valley between them, played at the same time, split the river: a black island, a little lighter when the valley between them isn't empty. Every band keeps its place in the river: a new one attaches to the band that sounds closest, or to the river's edge if none is close. Where your listening kept moving the river bends; where the same music came back over and over it lies still like a pond. Hover for names and albums.</p>
+<div id="tip"></div>
+<script>
+// Shared by the landing page and the pages behind it; publish_site.py puts it into each of them in place of the
+// UNLOCK marker. The landing page asks for the passphrase and keeps it in this browser. Rating, River and Sphere only
+// use what is kept there; without it they send you to the landing page, which sends you back once it is open.
+// Data: PBKDF2-SHA256 -> AES-256-GCM (Web Crypto).
+const MW_HOME = new URL(window.MW_LANDING ? "./" : "../", location.href);
+const MW_SLOT = "moodwave-pass:" + MW_HOME.pathname;
+const mwNorm = p => (p||"").normalize("NFC").trim().toLowerCase().split(/[\s,;_\-]+/).filter(Boolean).join("-");
+const mwSaved = () => { try{ return localStorage.getItem(MW_SLOT); }catch(e){ return null; } };
+const mwKeep = p => { try{ p ? localStorage.setItem(MW_SLOT, p) : localStorage.removeItem(MW_SLOT); }catch(e){} };
+async function mwOpen(env, pass){
+  const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pass), "PBKDF2", false, ["deriveKey"]);
+  const key = await crypto.subtle.deriveKey({name:"PBKDF2", salt:b64(env.salt), iterations:env.iter, hash:"SHA-256"},
+                                            base, {name:"AES-GCM", length:256}, false, ["decrypt"]);
+  return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:"AES-GCM", iv:b64(env.iv)}, key, b64(env.ct))));
+}
+async function mwFetch(file){ const r = await fetch(file, {cache:"no-store"}); if(!r.ok) throw new Error(r.status); return r.json(); }
+// for the pages behind the landing page: their data, or off to the landing page
+async function moodwaveData(){
+  const root = document.documentElement, page = location.pathname.replace(/index\.html$/, "").split("/").filter(Boolean).pop();
+  const away = () => { location.replace(MW_HOME.href + "#" + page); return new Promise(()=>{}); };
+  const pass = mwSaved(); if(!pass) return away();
+  root.style.visibility = "hidden";
+  let env; try{ env = await mwFetch("data.json"); }
+  catch(e){ root.style.visibility = ""; document.body.textContent = "Could not load this page's data. Please reload."; return new Promise(()=>{}); }
+  let data; try{ data = await mwOpen(env, pass); }catch(e){ mwKeep(null); return away(); }
+  root.style.visibility = "";
+  const h = document.querySelector("h1"), a = document.createElement("a");   // the way back
+  a.href = MW_HOME.href; a.textContent = "←"; a.setAttribute("aria-label", "Moodwave"); a.style.cssText = "color:inherit;text-decoration:none;padding-right:10px"; h.before(a);
+  const box = document.createElement("div"); box.style.cssText = getComputedStyle(h).alignSelf === "flex-start" ? "display:flex;align-self:flex-start;align-items:baseline;padding:16px 16px 0" : "display:flex;align-items:baseline";
+  a.replaceWith(box); h.style.padding = "0"; box.append(a, h);
+  return data;
+}
+
+(async () => {
+// a local build holds its data; online it comes from the encrypted data.json next to the page (scripts/site/)
+const DATA = /*__DATA__*/null || (typeof moodwaveData === "function" ? await moodwaveData() : null);
+if(!DATA){ document.body.insertAdjacentHTML("afterbegin", '<p style="margin:20px;padding:12px 16px;background:#fff3;border:1px solid var(--line);border-radius:8px">This is the empty template. Run <code>scripts/river/build_epochs.py</code> and open <code>Output/river/river.html</code>, which has your listening in it.</p>');
+  throw new Error("River template without data: open Output/river/river.html instead"); }
+// ---- palette: the eight corners (nudged 7 Dec 2026) and the brown centre; colour by gravity wells (rendering-spec §1)
+const ARCH = {AT:["Triumph","#9c98fe"], PA:["Adrenaline","#fe670a"], DE:["Euphoria","#9203fb"], CC:["Serenity","#fbca70"],
+              MN:["Nostalgia","#02258d"], DV:["Void","#373c46"], AC:["Catharsis","#dd0023"], AF:["Friction","#01e816"]};
+const CORNER = {"000":"MN","001":"DV","010":"AC","011":"AF","100":"CC","101":"DE","110":"PA","111":"AT"};
+const CENTER = "#6b4a2b", BROWN_SIGMA = 0.22;
+const lin = c => (c/=255) <= 0.04045 ? c/12.92 : Math.pow((c+0.055)/1.055, 2.4);
+const unlin = c => 255*Math.max(0, Math.min(1, c <= 0.0031308 ? 12.92*c : 1.055*Math.pow(c, 1/2.4) - 0.055));
+function toLab(hex){ const [r,g,b] = [1,3,5].map(i=>lin(parseInt(hex.slice(i,i+2),16)));
+  const l = Math.cbrt(0.4122214708*r+0.5363325363*g+0.0514459929*b), m = Math.cbrt(0.2119034982*r+0.6806995451*g+0.1073969566*b),
+        s = Math.cbrt(0.0883024619*r+0.2817188376*g+0.6299787005*b);
+  return [0.2104542553*l+0.7936177850*m-0.0040720468*s, 1.9779984951*l-2.4285922050*m+0.4505937099*s, 0.0259040371*l+0.7827717662*m-0.8086757660*s]; }
+function fromLab([L,a,b]){ const l=(L+0.3963377774*a+0.2158037573*b)**3, m=(L-0.1055613458*a-0.0638541728*b)**3, s=(L-0.0894841775*a-1.2914855480*b)**3;
+  return [4.0767416621*l-3.3077115913*m+0.2309699292*s, -1.2684380046*l+2.6097574011*m-0.3413193965*s, -0.0041960863*l-0.7034186147*m+1.7076147010*s].map(unlin).map(Math.round); }
+const LAB = {}; for(const [bits,k] of Object.entries(CORNER)) LAB[bits] = toLab(ARCH[k][1]);
+const LAB_C = toLab(CENTER);
+const wells = t => { t = t*t*(3-2*t); return t*t*(3-2*t); };    // steep wells: a corner's colour holds, crosses near the wall
+// Two sliders, 0-100, 50 = the curves of the spec (§1):
+// CC, corner to corner: how a colour crosses the wall to the neighbouring family. Below 50 towards a straight blend,
+//   above 50 the same curve squeezed ever closer to the wall, at 100 a hard cut.
+// CZ, corner to centre: how far a corner's colour holds on the way in. A point is moved along its ray from the centre
+//   (distance m to m^g, m = its largest axis value); points on the cube's walls never move, so CC is unaffected.
+let CC = 50, CZ = 50;
+const ease = t => CC >= 100 ? (t >= 0.5 ? 1 : 0) : CC <= 50 ? t + (wells(t)-t)*CC/50
+  : wells(Math.max(0, Math.min(1, 0.5 + (t-0.5)*50/(100-CC))));
+const pushOut = v => { const m = Math.max(...v.map(Math.abs)); if(CZ === 50 || m < 1e-9 || m >= 1) return v; const f = Math.pow(m, 1 - CZ/50); return v.map(x=>x*f); };
+const colCache = new Map();
+function cubeLab(v){
+  v = pushOut(v);
+  const p = v.map(x=>ease(Math.max(0, Math.min(1, (x+1)/2))));
+  let out = [0,0,0];
+  for(const bits of Object.keys(CORNER)){
+    const w = [0,1,2].reduce((t,i)=>t*(bits[i]==="1" ? p[i] : 1-p[i]), 1);
+    if(w) out = out.map((c,i)=>c + w*LAB[bits][i]);
+  }
+  const r = Math.hypot(v[0],v[1],v[2]), wc = Math.exp(-((r/BROWN_SIGMA)**2));   // the brown well: by distance, bell curve
+  return out.map((c,i)=>(1-wc)*c + wc*LAB_C[i]);
+}
+function cubeColor(v){ const k = v.map(x=>x.toFixed(2)).join(","); if(colCache.has(k)) return colCache.get(k);
+  const c = `rgb(${fromLab(cubeLab(v))})`; colCache.set(k, c); return c; }
+function crestOf(v){ const lab = cubeLab(v); lab[0] = Math.min(1, lab[0]+0.07); return `rgb(${fromLab(lab)})`; }
+// ---- names: sector of the summit (512 sectors, rendering-spec §1)
+const NAMES = (DATA.meta||{}).names || {};
+document.body.classList.toggle("viewer", (DATA.meta||{}).master === false);   // others view it, only yours can be adjusted
+function nameOf(v){ const idx = v.map(x=>Math.min(7, Math.max(0, Math.floor((x+1)/0.25))));
+  const bits = idx.map(i=>i>=4?"1":"0").join(""), st = idx.reduce((t,i)=>t+(i>=4?i-3:4-i),0);
+  if(Math.hypot(...v) < 0.15) return "Neither (centre)";
+  return (NAMES[bits]||["?","?","?"])[st<=4 ? 0 : st>=11 ? 2 : 1]; }
+const ALBUMS = DATA.albums || {};
+const esc = t => String(t).replace(/[&<>]/g, ch=>({"&":"&amp;","<":"&lt;",">":"&gt;"})[ch]);
+// ---- layout
+// Two series with the same math: 2-week windows every 2 days, or monthly (4 weeks plus a week either side, every 7
+// days). "#monthly" in the address picks the monthly one. Counts below are in days and turned into readings here.
+const MONTHLY = location.hash === "#monthly" && !!DATA.steps_m;
+const STEP_D = MONTHLY ? 7 : 2, RD = d => Math.max(1, Math.round(d / STEP_D));   // days -> readings
+const STEP_W = 0.6 * STEP_D, H = 320, MID = H/2, MAXW = 150;
+const POND = 0.75, BEND_MAX = 25, BEND_PX = 108;
+const STEPS = MONTHLY ? DATA.steps_m : DATA.steps, RANKS = MONTHLY ? DATA.ranks_m : DATA.ranks, SRANK = RANKS.s, HRANK = RANKS.h;
+const LANES = Object.keys(SRANK).sort((a,b)=>SRANK[a]-SRANK[b]);
+const cv = document.getElementById("c"), ctx = cv.getContext("2d"), tip = document.getElementById("tip");
+let pts = [], ISLAND = "black", SMOOTH = 5;   // SMOOTH: bell-curve width in readings (1 reading = 2 days); 0 = raw
+const SPLIT_MIN = Math.max(2, RD(14));         // an island needs the split to last 2 weeks
+const perDay = s => s.pause ? 0 : s.plays / s.days;
+const maxPD = Math.max(...STEPS.map(perDay));
+const splitOf = (s, a, b) => { const sp = s.splits||{}; return sp[a+"|"+b] || sp[b+"|"+a]; };
+const gapOf = (v, w) => Math.min((30 + 78*Math.max(0, 1 - v[1]/0.33)) * (0.5 + 0.5*v[0]), 1.8*w + 18);
+// ---- smoothing (drawing only): every value is averaged over neighbouring readings with a bell curve, never across a
+// pause. Width, stream shares, hill shares, hill summits (their colours) and split gaps are smoothed; a split only
+// gets an island if it lasts SPLIT_MIN readings.
+// The raw series are read from the data once (RAW); a slider move only re-runs the averaging, and each series only
+// over the readings where it exists (plus the bell's reach).
+const NS = STEPS.length, SEG0 = new Int32Array(NS), SEG1 = new Int32Array(NS);   // first / last reading of each run between pauses
+for(let i=0;i<NS;i++) SEG0[i] = STEPS[i].pause ? i+1 : (i && !STEPS[i-1].pause ? SEG0[i-1] : i);
+for(let i=NS-1;i>=0;i--) SEG1[i] = STEPS[i].pause ? i-1 : (i<NS-1 && !STEPS[i+1].pause ? SEG1[i+1] : i);
+function smoothArr(arr, sigma, lo=0, hi=NS-1){       // arr: Float64Array, NaN = no value; returns Float64Array (NaN outside)
+  const out = new Float64Array(NS).fill(NaN); lo = Math.max(0, lo); hi = Math.min(NS-1, hi);
+  if(sigma <= 0){ for(let i=lo;i<=hi;i++) if(!STEPS[i].pause) out[i] = arr[i]; return out; }
+  const R = Math.ceil(3*sigma), wts = new Float64Array(2*R+1); for(let d=-R; d<=R; d++) wts[d+R] = Math.exp(-(d*d)/(2*sigma*sigma));
+  for(let i=lo;i<=hi;i++){
+    if(STEPS[i].pause) continue;
+    const j0 = Math.max(SEG0[i], i-R), j1 = Math.min(SEG1[i], i+R); let t = 0, ws = 0;
+    for(let j=j0;j<=j1;j++){ const v = arr[j]; if(v !== v) continue; const wt = wts[j-i+R]; t += wt*v; ws += wt; }
+    if(ws) out[i] = t/ws;
+  }
+  return out;
+}
+const RAW = (()=>{
+  const nanArr = () => new Float64Array(NS).fill(NaN);
+  const wRaw = new Float64Array(NS); STEPS.forEach((s,i)=>wRaw[i] = s.pause ? 0 : 3 + (MAXW-3)*Math.sqrt(perDay(s)/maxPD));
+  // A hill is one series over time even when it changes stream (a split, or a stream handing over its identity):
+  // its share is smoothed as one, and at every reading it sits in the stream it really belongs to there.
+  // Smoothing stream shares separately made a hill fade out of one stream while fading into another,
+  // so the same music crossed the river diagonally.
+  const hills = {};                                  // hill id -> {id, share, v:[3 arrays], lane:[stream id per reading], lo, hi}
+  STEPS.forEach((s,i)=>{ if(s.pause) return;
+    for(const [k,l] of Object.entries(s.hills||{})) for(const h of l){
+      let H = hills[h[0]]; if(!H) H = hills[h[0]] = {id:h[0], share:new Float64Array(NS), v:[nanArr(),nanArr(),nanArr()], lane:new Array(NS).fill(null), lo:i, hi:i};
+      H.share[i] = h[1]/s.plays; for(let d=0;d<3;d++) H.v[d][i] = h[2][d]; H.lane[i] = k; H.hi = i; } });
+  for(const H of Object.values(hills)){
+    for(let i=0;i<NS;i++) if(STEPS[i].pause) H.share[i] = NaN;
+    // readings where the hill is absent take the stream of its nearest reading in the same run (left wins a tie)
+    const L = H.lane.slice();
+    for(let i=0;i<NS;i++){ if(L[i] || STEPS[i].pause) continue; let best = null;
+      for(let d=1; i-d>=SEG0[i] || i+d<=SEG1[i]; d++){ if(i-d>=SEG0[i] && H.lane[i-d]){ best = H.lane[i-d]; break; } if(i+d<=SEG1[i] && H.lane[i+d]){ best = H.lane[i+d]; break; } }
+      L[i] = best; }
+    H.lane = L; }
+  // Bands: one per life of a hill. A hill away for more than KEY_GAP readings starts a new life, and that is a new
+  // band: the old one runs out in its place, the new one attaches where it belongs, so no band ever changes place.
+  // Place in the stack: a newcomer attaches to the band that sounds closest at that moment (distance between the
+  // summits, at most ATTACH), directly above or below it; if nothing sounds close, to the upper or lower edge of the
+  // river. Of the two places it takes the one where the river moves least over its life (every band's sideways movement,
+  // weighted by its width, plus a penalty for each extra place where two streams' hills interleave). Where the river
+  // starts (after a pause) there is nothing to attach to, and every place is tried.
+  // Measured on lightly smoothed shares (6 days), so the order does not change with the slider.
+  const KEY_GAP = RD(14), TAIL = RD(18), WIN = RD(180), MIX_PX = 25, ATTACH = 0.5;
+  const W3 = smoothArr(wRaw, RD(6));
+  const lives = [], open = new Map(); let seen = 0;
+  STEPS.forEach((s,i)=>{ if(s.pause) return; seen++;
+    for(const [id,L] of open) if(seen - L.seen > KEY_GAP){ lives.push(L); open.delete(id); }
+    for(const H of Object.values(hills)) if(H.share[i] > 0){ const L = open.get(H.id); if(L){ L.hi = i; L.seen = seen; } else open.set(H.id, {hid:H.id, H, lane:H.lane, lo:i, hi:i, seen}); } });
+  for(const L of open.values()) lives.push(L);
+  lives.sort((x,y)=>x.lo-y.lo || (y.H.share[y.lo]-x.H.share[x.lo]));
+  lives.forEach((L,n)=>{ L.id = L.hid+"#"+n; L.share = new Float64Array(NS); L.v = [nanArr(),nanArr(),nanArr()];
+    for(let i=0;i<NS;i++) if(STEPS[i].pause) L.share[i] = NaN;
+    for(let i=L.lo;i<=L.hi;i++) if(!STEPS[i].pause){ L.share[i] = L.H.share[i]; for(let d=0;d<3;d++) L.v[d][i] = L.H.v[d][i]; }
+    L.s3 = smoothArr(L.share, RD(6), L.lo-TAIL, L.hi+TAIL); });
+  const cover = Array.from({length:NS}, ()=>[]);
+  const frac = (L,i) => { const v = L.s3[i]; return v === v && v > 0.002 ? v : 0; };
+  function cost(L, key, i0, i1){
+    let c = 0, prev = null;
+    for(let i=i0;i<=i1;i++){ if(STEPS[i].pause){ prev = null; continue; }
+      const items = cover[i].filter(p=>frac(p,i) > 0); if(frac(L,i) > 0) items.push({...L, key});
+      items.sort((x,y)=>x.key-y.key); const tot = items.reduce((t,p)=>t+frac(p,i),0) || 1, w = W3[i] === W3[i] ? W3[i] : 0;
+      const cen = new Map(); let y = -w/2; for(const p of items){ const hgt = frac(p,i)/tot*w; cen.set(p.id, [y + hgt/2, hgt]); y += hgt; }
+      if(prev) for(const [id,[yc,hgt]] of cen){ const q = prev.get(id); if(q) c += Math.abs(yc - q[0]) * (hgt + q[1]) / 2; }
+      const ks = new Set(items.map(p=>p.lane[i])); let ch = 0; for(let j=1;j<items.length;j++) if(items[j].lane[i] !== items[j-1].lane[i]) ch++;
+      c += Math.max(0, ch - (ks.size-1)) * MIX_PX;
+      prev = cen; }
+    return c;
+  }
+  const summitOf = (L,i) => { for(let j=Math.min(i, L.hi); j>=L.lo; j--) if(L.v[0][j] === L.v[0][j]) return L.v.map(a=>a[j]); return null; };
+  for(const L of lives){
+    const i0 = Math.max(SEG0[L.lo], L.lo - TAIL), i1 = Math.min(NS-1, L.hi + TAIL, L.lo + WIN);
+    const here = [...new Set(cover[L.lo].map(p=>p.key))].sort((x,y)=>x-y), m = here.length;
+    const slots = m ? [here[0]-1, ...here.slice(1).map((k,j)=>(here[j]+k)/2), here[m-1]+1] : [0];   // slot j lies above here[j]
+    let tryAt = slots;
+    const flowing = cover[L.lo].filter(p=>p.lo < L.lo && p.lo <= SEG1[L.lo] && p.hi >= SEG0[L.lo]);
+    if(flowing.length){
+      const s = summitOf(L, L.lo); let near = null, nd = Infinity;
+      for(const p of flowing){ const q = summitOf(p, L.lo); if(!q) continue; const d = Math.hypot(...q.map((x,k)=>x-s[k])); if(d < nd){ nd = d; near = p; } }
+      const j = near && nd <= ATTACH ? here.indexOf(near.key) : -1;
+      L.near = nd; tryAt = j >= 0 ? [slots[j], slots[j+1]] : [slots[0], slots[m]];
+    }
+    let best = tryAt[0], bc = Infinity;
+    for(const k of tryAt){ const c = cost(L, k, i0, i1); if(c < bc - 1e-9){ bc = c; best = k; } }
+    L.key = best;
+    for(let i=i0; i<=Math.min(SEG1[L.hi], L.hi+TAIL); i++) if(!STEPS[i].pause) cover[i].push(L);
+  }
+  // splits: only runs of at least SPLIT_MIN readings count
+  const runs = {}; STEPS.forEach((s,i)=>{ for(const key of Object.keys(s.splits||{})){ const [a,b] = key.split("|"); const kk = [a,b].sort((u,v)=>SRANK[u]-SRANK[v]).join("|");
+    const r = (runs[kk] ||= []); const last = r[r.length-1]; if(last && last[1]===i-1) last[1] = i; else r.push([i,i]); } });
+  // An island lies at one cut through the stack, between the bands of its two streams. It keeps that cut for as long as
+  // the two streams still meet there (a cut is a range of places, narrowed as newcomers attach beside it). When they no
+  // longer do, the island closes there and another opens where they meet now: each is smoothed on its own, none jumps.
+  const splits = [];
+  for(const [kk,r] of Object.entries(runs)){ const long = r.filter(([a,b])=>b-a+1 >= SPLIT_MIN); if(!long.length) continue;
+    const [a,b] = kk.split("|"); let cur = null;
+    for(const [p,q] of long){ cur = null;
+      for(let i=p;i<=q;i++){ if(STEPS[i].pause) continue;
+        const o = lives.filter(L=>L.lo<=i && L.hi>=i && L.share[i] > 0).sort((x,y)=>x.key-y.key), cuts = [], of = L => L.lane[i]===a ? 1 : L.lane[i]===b ? -1 : 0;
+        for(let j=0;j<o.length-1;j++) if(of(o[j])*of(o[j+1]) === -1){          // they touch here; sep: how cleanly this cut parts the two streams
+          let sep = 0; o.forEach((L,n)=>{ sep += L.share[i] * of(L) * (n<=j ? 1 : -1); });
+          cuts.push({lo:o[j].key, hi:o[j+1].key, sep:Math.abs(sep)}); }
+        cuts.sort((x,y)=>y.sep-x.sep);
+        const keep = cur && cuts.find(c=>Math.max(c.lo,cur.kLo) < Math.min(c.hi,cur.kHi));
+        if(keep){ cur.kLo = Math.max(keep.lo,cur.kLo); cur.kHi = Math.min(keep.hi,cur.kHi); }
+        else if(cuts.length){ cur = {key:kk+"#"+splits.length, a, b, kLo:cuts[0].lo, kHi:cuts[0].hi, gap:new Float64Array(NS), mud:nanArr(), lo:i, hi:i};
+          for(let j=0;j<NS;j++) if(STEPS[j].pause) cur.gap[j] = NaN; splits.push(cur); }
+        else continue;                               // a third stream lies between them: nothing to part here
+        const v = splitOf(STEPS[i], a, b); cur.gap[i] = gapOf(v, wRaw[i]); cur.mud[i] = v[2]; cur.hi = i; } } }
+  for(const S of splits) S.cut = (S.kLo + S.kHi)/2;
+  return {wRaw, bands:lives, splits};
+})();
+const HR = id => HRANK[id] ?? 0;
+const byPlace = (a,b) => a.key-b.key || HR(a.hid)-HR(b.hid) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+function build(){
+  const n = NS, sg = SMOOTH, R = Math.ceil(3*Math.max(sg,1)), wRaw = RAW.wRaw;
+  const wS = smoothArr(wRaw, sg);
+  const hl = RAW.bands.map(H=>({id:H.id, hid:H.hid, lane:H.lane, key:H.key, lo:H.lo-R, hi:H.hi+R,
+    share:smoothArr(H.share, sg, H.lo-R, H.hi+R), v:H.v.map(a=>smoothArr(a, Math.max(sg,1), H.lo-R, H.hi+R))}));
+  const isl = RAW.splits.map(S=>({...S, g:smoothArr(S.gap, sg, S.lo-R, S.hi+R), m:smoothArr(S.mud, sg, S.lo-R, S.hi+R)}));
+  // meander and ponds from settledness (rendering-spec §2.5)
+  const sc = STEPS.map(s=>s.pause || s.settle==null ? null : s.settle);
+  const pond = sc.map(v=>v!=null && v>=POND), move = sc.map(v=>v==null ? 0 : Math.max(0, Math.min(1, (POND-v)/POND)));
+  const off = STEPS.map(()=>0); let dir = 1, i0 = 0;
+  while(i0 < n){
+    if(sc[i0]==null || pond[i0]){ i0++; continue; }
+    let i1 = i0; while(i1+1 < n && sc[i1+1]!=null && !pond[i1+1] && (i1+1-i0)*STEP_W <= BEND_PX) i1++;
+    const amp = BEND_MAX * move.slice(i0,i1+1).reduce((t,v)=>t+v,0)/(i1-i0+1), len = (i1-i0+1);
+    for(let j=i0;j<=i1;j++) off[j] = dir*amp*Math.sin(Math.PI*(j-i0+0.5)/len);
+    dir = -dir; i0 = i1+1;
+  }
+  const offS = smoothArr(Float64Array.from(off), Math.max(RD(8), sg));
+  // One stack for the whole river: every band keeps its place (see RAW) whichever stream it belongs to, so nothing
+  // jumps or slides across when streams split, merge or hand over.
+  pts = STEPS.map((s,i)=>{
+    if(s.pause) return {i, x:i*STEP_W, y:MID, w:0, lanes:{}, order:[], he:new Map(), gaps:[], s};
+    const w = wS[i] === wS[i] ? wS[i] : wRaw[i];
+    const order = []; const lanes = {}; let tot = 0;
+    for(const H of hl){ if(i < H.lo || i > H.hi) continue; const v = H.share[i]||0, k = H.lane[i]; if(!(v > 0.002) || !k) continue;
+      const sv = H.v.map(a=>a[i]); order.push({id:H.id, hid:H.hid, k, v, key:H.key, sum: sv.every(x=>x===x) ? sv : [0,0,0]}); lanes[k] = (lanes[k]||0) + v; tot += v; }
+    order.sort(byPlace);
+    for(const h of order) h.f = h.v/tot; for(const k in lanes) lanes[k] /= tot;
+    return {i, x:i*STEP_W, w, lanes, order, he:new Map(), gaps:[], s, off: offS[i]||0};
+  });
+  for(const p of pts){ if(p.s.pause) continue;
+    for(const S of isl){ const g0 = S.g[p.i]; if(!(g0 > 1)) continue;
+      let up = 0, dn = 0; for(const h of p.order) if(h.key <= S.cut) up += h.f*p.w; else dn += h.f*p.w;
+      const g = Math.min(g0, 3*Math.min(up, dn));                 // an island needs a shore on both sides: it closes as one runs out
+      if(g > 1) p.gaps.push({key:S.key, cut:S.cut, g, mud:S.m[p.i] === S.m[p.i] ? S.m[p.i] : 0, a:S.a, b:S.b}); }
+    p.gaps.sort((x,y)=>x.cut-y.cut);
+    let last = null;                                 // islands with (almost) nothing between them read as one: no shoreline inside
+    for(const g of p.gaps){ if(last){ let t = 0; for(const h of p.order) if(h.key > last.cut && h.key <= g.cut) t += h.f*p.w; if(t < 1) last.joinB = g.joinT = true; } last = g; }
+    const totW = p.w + p.gaps.reduce((t,g)=>t+g.g,0); p.y = MID + p.off; let top = p.y - totW/2, gi = 0; p.top = top;
+    for(const h of p.order){
+      for(; gi < p.gaps.length && p.gaps[gi].cut < h.key; gi++){ const g = p.gaps[gi]; g.yt = top; top += g.g; g.yb = top; }
+      const hgt = h.f*p.w; p.he.set(h.id, [top, top+hgt]); top += hgt; }
+  }
+  return n*STEP_W;
+}
+// ---- bands: one ribbon per band, through the middle of its neighbours' edges
+// SHARED: two neighbouring bands have one shoreline. Each band is painted from its upper shore down to the river's lower
+// edge and the next one over it, so nothing can show between them. Off: every band is cut out on its own.
+let SHARED = true;
+const OVER = 0.4;                                    // columns overlap a little, so no seam shows between them
+function edgeAt(p, h, ref){                          // where band h lies at reading p
+  const e = p.he.get(h.id); if(e) return e;
+  if(p.s.pause) return ref;                          // the river ends as one, at its true width
+  // not there (yet): a point on the shore where it attaches, between its neighbours in the stack
+  let up = null, dn = null; for(const o of p.order){ if(byPlace(o, h) < 0) up = o; else { dn = o; break; } }
+  const u = up ? p.he.get(up.id)[1] : null, d = dn ? p.he.get(dn.id)[0] : null;
+  const t = u === null ? (d === null ? ref[0] : d) : d === null ? u : Math.max(u, Math.min(d, (ref[0]+ref[1])/2));
+  return [t, t]; }
+function columnPieces(a, b, c, xa, xc){
+  const all = new Map(); for(const p of [a, c, b]) for(const h of p.order) all.set(h.id, h);     // b's own values win
+  const L = [...all.values()].sort(byPlace).map(h=>{
+    const B = edgeAt(b, h, a.he.get(h.id) || c.he.get(h.id)), A = edgeAt(a, h, B), C = edgeAt(c, h, B);
+    return {h, lt:(A[0]+B[0])/2, lb:(A[1]+B[1])/2, rt:(B[0]+C[0])/2, rb:(B[1]+C[1])/2, mt:B[0], mb:B[1]}; });
+  return L.map(q=>({...q, xa, xm:b.x, xc, low:L[L.length-1]})).filter(q=>!(q.lb-q.lt<0.05 && q.mb-q.mt<0.05 && q.rb-q.rt<0.05));
+}
+function drawBands(pieces){                          // band by band from top to bottom of the stack, each over the one above it
+  pieces.sort((x,y)=>byPlace(x.h, y.h) || x.xm-y.xm);
+  for(const q of pieces){ const {lt,rt,mt,mb,xa,xm,xc} = q, z = SHARED ? q.low : q;
+    ctx.beginPath(); ctx.moveTo(xa,lt); ctx.quadraticCurveTo(xm,mt,xc,rt); ctx.lineTo(xc,z.rb); ctx.quadraticCurveTo(xm,z.mb,xa,z.lb); ctx.closePath();
+    ctx.fillStyle = cubeColor(q.h.sum); ctx.fill();
+    const th = Math.min((mb-mt)*0.45, 7);
+    if(th > 0.6){ ctx.save(); ctx.fillStyle = crestOf(q.h.sum);
+      for(const [f,al] of [[1,0.22],[0.66,0.26],[0.33,0.32]]){
+        ctx.beginPath(); ctx.moveTo(xa,lt); ctx.quadraticCurveTo(xm,mt,xc,rt); ctx.lineTo(xc,rt+th*f); ctx.quadraticCurveTo(xm,mt+th*f,xa,lt+th*f); ctx.closePath();
+        ctx.globalAlpha = al; ctx.fill(); }
+      ctx.restore(); } }
+}
+// ---- islands: one polygon per run of a split; black with a white shoreline (or sand); a muddy split is a little
+// lighter. (Rivulets across muddy islands are out for now, 7 Dec 2026.)
+const SAND_DRY = toLab("#f8f0dd"), SAND_WET = toLab("#d6c096"), INK = toLab("#000000"), INK_MUD = toLab("#2e2620");
+function drawIslands(){
+  const runs = [];
+  for(let i=0;i<pts.length;i++) for(const g of pts[i].gaps){
+    const r = runs.find(r=>r.key===g.key && r.end===i-1);
+    if(r){ r.end = i; r.mud.push(g.mud); } else runs.push({key:g.key, start:i, end:i, mud:[g.mud]});
+  }
+  for(const r of runs){
+    const s0 = Math.max(0, r.start-1), s1 = Math.min(pts.length-1, r.end+1), top = [], bot = [], join = [];
+    const gAt = i => pts[i].gaps.find(g=>g.key===r.key);
+    for(let i=s0;i<=s1;i++){ const p = pts[i], inside = i>=r.start && i<=r.end, g = gAt(inside ? i : (i < r.start ? r.start : r.end)), m = (g.yt+g.yb)/2, J = [g.joinT, g.joinB];
+      
+      if(!inside && (p.s.pause || p === pts[i < r.start ? r.start : r.end])){ if(p.s.pause){      // at a pause it ends with the river, at full width
+        const x = (p.x + pts[i < r.start ? r.start : r.end].x)/2 + (i < r.start ? -OVER : OVER); top.push([x, g.yt]); bot.push([x, g.yb]); join.push(J); } continue; }
+      top.push([p.x, inside ? g.yt : m]); bot.push([p.x, inside ? g.yb : m]); join.push(J); }
+    const mud = r.mud.reduce((t,v)=>t+v,0)/r.mud.length;
+    const path = ()=>{ ctx.beginPath(); ctx.moveTo(...top[0]); for(const q of top) ctx.lineTo(...q); for(let j=bot.length-1;j>=0;j--) ctx.lineTo(...bot[j]); ctx.closePath(); };
+    const [c0,c1] = ISLAND === "black" ? [INK, INK_MUD] : [SAND_DRY, SAND_WET];
+    path(); ctx.fillStyle = `rgb(${fromLab(c0.map((x,i)=>x*(1-mud)+c1[i]*mud))})`; ctx.fill();
+    if(ISLAND === "black"){ ctx.save(); ctx.strokeStyle = "#fff"; ctx.lineCap = "round";      // the shoreline thins out with the island
+      for(const [n,side] of [top, bot].entries()) for(let j=1;j<side.length;j++){ if(join[j-1][n] && join[j][n]) continue; const t = Math.max(bot[j-1][1]-top[j-1][1], bot[j][1]-top[j][1]);
+        ctx.lineWidth = 0.8*Math.min(1, t/6); ctx.beginPath(); ctx.moveTo(...side[j-1]); ctx.lineTo(...side[j]); ctx.stroke(); }
+      ctx.restore(); }
+  }
+}
+function draw(){
+  const total = build(), dpr = window.devicePixelRatio||1;
+  cv.width = (total+40)*dpr; cv.height = (H+30)*dpr; cv.style.width = (total+40)+"px"; cv.style.height = (H+30)+"px";
+  ctx.setTransform(dpr,0,0,dpr,20*dpr,0);   // the 20 px left margin is in CSS pixels, so scale it too
+  ctx.clearRect(-20,0,total+40,H+30);
+  const css = getComputedStyle(document.body);
+  ctx.font = "11px -apple-system,Segoe UI,sans-serif";
+  let lastYear = null;
+  for(const p of pts){ const y = p.s.start.slice(0,4); if(y!==lastYear){ lastYear = y;
+    ctx.strokeStyle = css.getPropertyValue("--line"); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(p.x,8); ctx.lineTo(p.x,H); ctx.stroke();
+    ctx.fillStyle = css.getPropertyValue("--mute"); ctx.fillText(y, p.x+3, H+18); } }
+  const pieces = [];
+  for(let i=0;i<pts.length;i++){
+    const a = pts[i-1]||pts[i], b = pts[i], c = pts[i+1]||pts[i];
+    const xa = (a.x+b.x)/2 - OVER, xc = (b.x+c.x)/2 + OVER;
+    if(b.s.pause){
+      if(i % 3 === 0){ ctx.fillStyle = "rgba(120,100,70,.45)"; ctx.fillRect(b.x, MID-0.5, 1, 1); }
+      continue;
+    }
+    pieces.push(...columnPieces(a, b, c, xa, xc));
+  }
+  drawBands(pieces);
+  drawIslands();
+  const act = STEPS.filter(s=>!s.pause);
+  document.getElementById("stat").textContent = `${act.length} readings every ${STEP_D} days · ${act.filter(s=>s.splits).length} with a split · ${DATA.meta.plays.toLocaleString()} plays`;
+}
+function hover(p, y){
+  const s = p.s; if(s.pause) return `<b>${s.start}</b>Too little music (a pause)`;
+  const end = new Date(Date.parse(s.start) + s.days*86400000).toISOString().slice(0,10);
+  let html = `<b>${s.start} – ${end}</b>${s.plays} plays over ${s.days} days`;
+  if(s.settle!=null) html += `<br>Settledness ${Math.round(100*s.settle)} / 100${s.settle>=POND ? " (pond)" : ""}`;
+  const ks = LANES.filter(k=>p.lanes[k]);
+  for(const k of ks){ const a = (s.streams||{})[k]; if(a) html += `<br><i style="background:${cubeColor(a[1])}"></i>${esc(a[2])} · ${Math.round(100*a[0])}%`; }
+  for(const g of p.gaps.filter((g,j)=>p.gaps.findIndex(o=>o.a===g.a && o.b===g.b) === j)){ const A = (s.streams||{})[g.a], B = (s.streams||{})[g.b]; if(A && B) html += `<br>${g.mud>0.5 ? "Muddy split" : "Split"} between ${esc(A[2])} and ${esc(B[2])}`; }
+  const h = p.order.find(h=>{ const e = p.he.get(h.id); return y>=e[0] && y<=e[1]; });
+  if(h){ const tot = p.order.filter(x=>x.k===h.k).reduce((t,x)=>t+x.v,0), raw = ((s.hills||{})[h.k]||[]).find(x=>x[0]===h.hid);
+    html += `<div style="margin-top:6px;padding-top:6px;border-top:1px solid var(--line)"><i style="background:${cubeColor(h.sum)}"></i><span style="font-weight:600">${esc(nameOf(h.sum))}</span> · ${Math.round(100*h.v/tot)}% of the stream`+
+      (raw ? raw[3].map(([a,n])=>`<br>${esc((ALBUMS[a]||["?"])[0])} · ${n}`).join("") : "")+`</div>`; }
+  return html;
+}
+cv.addEventListener("mousemove", ev=>{
+  const r = cv.getBoundingClientRect(), x = ev.clientX - r.left - 20, y = ev.clientY - r.top;
+  const p = pts[Math.max(0, Math.min(pts.length-1, Math.round(x/STEP_W)))]; if(!p){ tip.style.display="none"; return; }
+  tip.innerHTML = hover(p, y); tip.style.display = "block";
+  tip.style.left = Math.min(ev.clientX+14, innerWidth-300)+"px"; tip.style.top = (ev.clientY+14)+"px";
+});
+cv.addEventListener("mouseleave", ()=>tip.style.display="none");
+document.getElementById("legend").innerHTML = Object.keys(ARCH).map(k=>`<span><i style="background:${ARCH[k][1]}"></i>${ARCH[k][0]}</span>`).join("")
+  + `<span><i style="background:${CENTER}"></i>Neither (centre)</span>`;
+// the river follows the sliders while dragging (at most one redraw per frame)
+let pending = false;
+function redraw(){ if(pending) return; pending = true;
+  requestAnimationFrame(()=>{ pending = false; const wr = document.getElementById("wrap"), sl = wr.scrollLeft; draw(); wr.scrollLeft = sl; }); }
+const slider = (id, set) => { const el = document.getElementById(id); el.oninput = ()=>{ set(+el.value); document.getElementById(id+"v").textContent = el.value; redraw(); }; };
+slider("sm", v=>{ SMOOTH = v; });
+slider("cc", v=>{ CC = v; colCache.clear(); });
+slider("cz", v=>{ CZ = v; colCache.clear(); });
+document.querySelectorAll("#shore button").forEach(bt=>bt.onclick=()=>{ SHARED = !!bt.dataset.o;
+  document.querySelectorAll("#shore button").forEach(x=>x.classList.toggle("on", x===bt)); redraw(); });
+document.querySelectorAll("#ser button").forEach(bt=>{ bt.classList.toggle("on", (bt.dataset.s==="monthly") === MONTHLY);
+  if(!DATA.steps_m && bt.dataset.s) bt.disabled = true;
+  bt.onclick = ()=>{ location.hash = bt.dataset.s; location.reload(); }; });
+document.querySelectorAll("#isl button").forEach(bt=>bt.onclick=()=>{ ISLAND = bt.dataset.i;
+  document.querySelectorAll("#isl button").forEach(x=>x.classList.toggle("on", x===bt));
+  const sl = document.getElementById("wrap").scrollLeft; draw(); document.getElementById("wrap").scrollLeft = sl; });
+draw();
+document.getElementById("wrap").scrollLeft = 1e9;
+})();
+</script>
+</body>
+</html>
