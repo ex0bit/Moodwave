@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><title>Moodwave</title></head>
+<body style="background:#efe2c4;color:#2b241a;font:16px/1.45 -apple-system,BlinkMacSystemFont,'Segoe UI',Inter,sans-serif">
+<script>
+// A page that is encrypted as a whole: page.json holds its HTML, data.json its data. Everything sits inside a function,
+// so the page can bring its own copy of the shared code along.
+(async () => {
+/*__UNLOCK__*/
+  const pass = mwSaved(); if(!pass) return mwAway();
+  let env, html;
+  try{ env = await mwFetch("page.json"); }catch(e){ document.body.textContent = "Could not load this page. Please reload."; return; }
+  try{ html = await mwOpen(env, pass); }catch(e){ mwKeep(null); return mwAway(); }
+  document.open(); document.write(html); document.close();
+})();
+</script>
+</body>
+</html>
