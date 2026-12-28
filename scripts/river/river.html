@@ -115,7 +115,10 @@ const esc = t => String(t).replace(/[&<>]/g, ch=>({"&":"&amp;","<":"&lt;",">":"&
 // ---- layout
 // Two series with the same math: 2-week windows every 2 days, or monthly (4 weeks plus a week either side, every 7
 // days). "#monthly" in the address picks the monthly one. Counts below are in days and turned into readings here.
-const MONTHLY = location.hash === "#monthly" && !!DATA.steps_m;
+// The buttons start the other one without reloading the page: a local file shown in a preview can't reload.
+let off = new AbortController();                     // switches the listeners of the view before off
+function start(MONTHLY){
+off.abort(); off = new AbortController(); const here = {signal: off.signal};
 const STEP_D = MONTHLY ? 7 : 2, RD = d => Math.max(1, Math.round(d / STEP_D));   // days -> readings
 const STEP_W = 0.6 * STEP_D, H = 320, MID = H/2, MAXW = 150;
 const LAKE = 0.75, BEND_MAX = 25, BEND_PX = 108;
@@ -131,7 +134,7 @@ const BARS = (()=>{ const ends = [];                  // loops at the same time 
 const TALL = LOOPS.length ? LOOP_Y + LOOP_ROW*(1 + Math.max(...BARS.map(b=>b.row))) + 6 : H + 30;
 const loopAt = (x,y) => y < LOOP_Y-6 ? null : BARS.map(b=>({b, d:Math.hypot(Math.max(b.x0-x, 0, x-b.x1), 1.5*Math.max(0, Math.abs(y-(LOOP_Y+b.row*LOOP_ROW+LOOP_BAR/2))-LOOP_BAR/2))}))
   .filter(q=>q.d <= 10).sort((p,q)=>p.d-q.d).map(q=>q.b.n)[0] ?? null;
-let pts = [], ISLAND = "black", SMOOTH = 5;   // SMOOTH: bell-curve width in readings (1 reading = 2 days); 0 = raw
+let pts = [], ISLAND = document.querySelector("#isl .on").dataset.i, SMOOTH = 5;   // SMOOTH: bell-curve width in readings (1 reading = 2 days); 0 = raw
 const SPLIT_MIN = Math.max(2, RD(14));         // an island needs the split to last 2 weeks
 const perDay = s => s.pause ? 0 : s.plays / s.days;
 const maxPD = Math.max(...STEPS.map(perDay));
@@ -304,7 +307,7 @@ function build(){
 // ---- currents: one ribbon per current, through the middle of its neighbours' edges
 // SHARED: two neighbouring currents have one shoreline. Each current is painted from its upper shore down to the river's lower
 // edge and the next one over it, so nothing can show between them. Off: every current is cut out on its own.
-let SHARED = true;
+let SHARED = !!document.querySelector("#shore .on").dataset.o;
 const OVER = 0.4;                                    // columns overlap a little, so no seam shows between them
 function edgeAt(p, h, ref){                          // where current h lies at reading p
   const e = p.he.get(h.id); if(e) return e;
@@ -416,7 +419,7 @@ cv.addEventListener("mousemove", ev=>{
   const loop = loopAt(x, y); if(loop === null && y > H){ tip.style.display = "none"; return; }
   tip.innerHTML = loop === null ? hover(p, y) : `<b>Loop</b>${loopDates(LOOPS[loop])}<br>${LOOPS[loop][3]} songs · ${LOOPS[loop][6].slice(0,2).map(id=>esc(SONGS[id][1])).join(", ")} …`; tip.style.display = "block";
   tip.style.left = Math.min(ev.clientX+14, innerWidth-300)+"px"; tip.style.top = (ev.clientY+14)+"px";
-});
+}, here);
 // ---- the step down (rendering-spec §2.11): current -> its 5 songs -> a song's ponds -> a pond, along the whole river
 const SONGS = DATA.songs || {}, SONG_PONDS = DATA.song_ponds || {}, PONDS = DATA.ponds || [], CURRENTS = DATA.currents || {};
 const down = document.getElementById("down");
@@ -483,8 +486,8 @@ down.addEventListener("click", ev=>{ const b = ev.target.closest("button"); if(!
   if(d.song !== undefined) trail.push({kind:"song", id:+d.song});
   else if(d.pond !== undefined) trail.push({kind:"pond", n:+d.pond});
   else if(d.back !== undefined) trail.pop(); else trail = [];
-  show(); const f = down.querySelector("button"); if(f) f.focus({preventScroll:true}); });
-addEventListener("keydown", ev=>{ if(ev.key === "Escape" && trail.length) closeDown(); });
+  show(); const f = down.querySelector("button"); if(f) f.focus({preventScroll:true}); }, here);
+addEventListener("keydown", ev=>{ if(ev.key === "Escape" && trail.length) closeDown(); }, here);
 cv.addEventListener("click", ev=>{
   const r = cv.getBoundingClientRect(), x = ev.clientX - r.left - 20, y = ev.clientY - r.top, i = Math.round(x/STEP_W), p = pts[i];
   const first = !trail.length, loop = loopAt(x, y);
@@ -496,16 +499,17 @@ cv.addEventListener("click", ev=>{
   for(let d=0; d<NS && at<0; d++) for(const j of [i-d, i+d]) if(at < 0 && STEPS[j] && !STEPS[j].pause && rawHill(h.hid, j)) at = j;
   tip.style.display = "none";
   trail = [{kind:"current", hid:h.hid, i:at}]; show(); toTop();
-});
-cv.addEventListener("mouseleave", ()=>tip.style.display="none");
+}, here);
+cv.addEventListener("mouseleave", ()=>tip.style.display="none", here);
 document.getElementById("legend").innerHTML = Object.keys(ARCH).map(k=>`<span><i style="background:${ARCH[k][1]}"></i>${ARCH[k][0]}</span>`).join("")
   + `<span><i style="background:${CENTER}"></i>Neither (centre)</span>`
   + (LOOPS.length ? `<span><i style="background:var(--ink);opacity:.6;height:8px"></i>Loop: the same songs came round at least four times</span>` : "");
 // the river follows the sliders while dragging (at most one redraw per frame)
 let pending = false;
 function redraw(){ if(pending) return; pending = true;
-  requestAnimationFrame(()=>{ pending = false; const wr = document.getElementById("wrap"), sl = wr.scrollLeft; draw(); wr.scrollLeft = sl; }); }
-const slider = (id, set) => { const el = document.getElementById(id); el.oninput = ()=>{ set(+el.value); document.getElementById(id+"v").textContent = el.value; redraw(); }; };
+  requestAnimationFrame(()=>{ pending = false; if(here.signal.aborted) return; const wr = document.getElementById("wrap"), sl = wr.scrollLeft; draw(); wr.scrollLeft = sl; }); }
+const slider = (id, set) => { const el = document.getElementById(id), take = ()=>{ set(+el.value); document.getElementById(id+"v").textContent = el.value; };
+  take(); el.oninput = ()=>{ take(); redraw(); }; };
 slider("sm", v=>{ SMOOTH = v; });
 slider("cc", v=>{ CC = v; colCache.clear(); });
 slider("cz", v=>{ CZ = v; colCache.clear(); });
@@ -513,11 +517,15 @@ document.querySelectorAll("#shore button").forEach(bt=>bt.onclick=()=>{ SHARED =
   document.querySelectorAll("#shore button").forEach(x=>x.classList.toggle("on", x===bt)); redraw(); });
 document.querySelectorAll("#ser button").forEach(bt=>{ bt.classList.toggle("on", (bt.dataset.s==="monthly") === MONTHLY);
   if(!DATA.steps_m && bt.dataset.s) bt.disabled = true;
-  bt.onclick = ()=>{ location.hash = bt.dataset.s; location.reload(); }; });
+  bt.onclick = ()=>{ try{ history.replaceState(null, "", "#"+bt.dataset.s); }catch(e){}      // a preview may not allow it
+    start(bt.dataset.s === "monthly"); }; });
 document.querySelectorAll("#isl button").forEach(bt=>bt.onclick=()=>{ ISLAND = bt.dataset.i;
   document.querySelectorAll("#isl button").forEach(x=>x.classList.toggle("on", x===bt));
   const sl = document.getElementById("wrap").scrollLeft; draw(); document.getElementById("wrap").scrollLeft = sl; });
-draw();
+down.hidden = true; tip.style.display = "none";
+const wrap = document.getElementById("wrap"), was = wrap.scrollLeft; draw(); wrap.scrollLeft = was;      // both have the same days per inch
+}
+start(location.hash === "#monthly" && !!DATA.steps_m);
 document.getElementById("wrap").scrollLeft = 1e9;
 })();
 </script>
