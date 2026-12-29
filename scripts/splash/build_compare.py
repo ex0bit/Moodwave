@@ -38,7 +38,7 @@ with tempfile.TemporaryDirectory() as tmp:
 e = html.escape
 rows = "".join(f'''<section id="{k}"><div class="text"><h2>{i}. {t}</h2><p class="lead">{e(sub)}</p><p>{e(how)}</p><p><b>What you see.</b> {e(see)}</p><p class="math"><b>Maths.</b> {e(maths)}</p></div>
 <div class="grid"><i></i>{"".join(f"<h3>{l}</h3>" for _, l in PERIODS)}{"".join(f'<h4>{e(n)}</h4>' + "".join(f'<button><img src="{pic[n, k, p]}" alt="{t}, {e(n)}, {l}"></button>' for p, l in PERIODS) for n, _ in who)}</div></section>''' for i, (k, t, sub, how, see, maths) in enumerate(STYLES, 1))
-legend = "".join(f'<span><i style="background:{c}"></i>{n}</span>' for n, c in [("Triumph", "#9c98fe"), ("Adrenaline", "#fe670a"), ("Euphoria", "#9203fb"), ("Serenity", "#fbca70"), ("Nostalgia", "#02258d"), ("Void", "#373c46"), ("Catharsis", "#dd0023"), ("Friction", "#01e816")])
+legend = "".join(f'<span><i style="background:{c}"></i>{n}</span>' for n, c in [("Triumph", "#9c98fe"), ("Adrenaline", "#fe670a"), ("Euphoria", "#9203fb"), ("Serenity", "#f9b934"), ("Nostalgia", "#02258d"), ("Void", "#373c46"), ("Catharsis", "#dd0023"), ("Friction", "#01e816")])
 out = OUTPUT / "splash" / "compare.html"
 out.write_text(f'''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Moodwave · Splash</title><style>
 :root{{--bg:#efe2c4;--ink:#2b241a;--mute:#6d604a;--line:#d6c49c}}*{{box-sizing:border-box}}body{{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif}}

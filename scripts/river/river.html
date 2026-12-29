@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex, nofollow">
 <title>Moodwave River</title>
 <style>
-:root{--bg:#efe2c4;--panel:#f8efdb;--ink:#2b241a;--mute:#7a6c55;--line:#dccaa3;--acc:#2b241a}
+:root{color-scheme:dark;--bg:#121212;--panel:#1e1e1e;--ink:#eee6d6;--mute:#a59c8a;--line:#363636;--acc:#eee6d6}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif}
 header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:16px 16px 6px}
@@ -17,7 +17,7 @@ h1{font-size:18px;margin:0;font-weight:650;letter-spacing:.2px}
 .stat{color:var(--mute);font-size:13px}
 #wrap{overflow-x:auto;overflow-y:hidden;padding:0 16px 4px}
 canvas{display:block}
-#tip{position:fixed;pointer-events:none;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:13px;display:none;max-width:280px;box-shadow:0 6px 24px rgba(60,40,10,.18)}
+#tip{position:fixed;pointer-events:none;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:13px;display:none;max-width:280px;box-shadow:0 6px 24px rgba(0,0,0,.5)}
 #tip b{display:block;margin-bottom:2px}
 #tip i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px}
 .legend{display:flex;flex-wrap:wrap;gap:6px 14px;padding:6px 16px 14px;color:var(--mute);font-size:13px}
@@ -64,7 +64,7 @@ const DATA = /*__DATA__*/null || (typeof moodwaveData === "function" ? await moo
 if(!DATA){ document.body.insertAdjacentHTML("afterbegin", '<p style="margin:20px;padding:12px 16px;background:#fff3;border:1px solid var(--line);border-radius:8px">This is the empty template. Run <code>scripts/river/build_epochs.py</code> and open <code>Output/river/river.html</code>, which has your listening in it.</p>');
   throw new Error("River template without data: open Output/river/river.html instead"); }
 // ---- palette: the eight corners (nudged 7 Dec 2026) and the brown centre; colour by gravity wells (rendering-spec §1)
-const ARCH = {AT:["Triumph","#9c98fe"], PA:["Adrenaline","#fe670a"], DE:["Euphoria","#9203fb"], CC:["Serenity","#fbca70"],
+const ARCH = {AT:["Triumph","#9c98fe"], PA:["Adrenaline","#fe670a"], DE:["Euphoria","#9203fb"], CC:["Serenity","#f9b934"],
               MN:["Nostalgia","#02258d"], DV:["Void","#373c46"], AC:["Catharsis","#dd0023"], AF:["Friction","#01e816"]};
 const CORNER = {"000":"MN","001":"DV","010":"AC","011":"AF","100":"CC","101":"DE","110":"PA","111":"AT"};
 const CENTER = "#6b4a2b", BROWN_SIGMA = 0.22;
@@ -297,7 +297,7 @@ function build(){
     p.gaps.sort((x,y)=>x.cut-y.cut);
     let last = null;                                 // islands with (almost) nothing between them read as one: no shoreline inside
     for(const g of p.gaps){ if(last){ let t = 0; for(const h of p.order) if(h.key > last.cut && h.key <= g.cut) t += h.f*p.w; if(t < 1) last.joinB = g.joinT = true; } last = g; }
-    const totW = p.w + p.gaps.reduce((t,g)=>t+g.g,0); p.y = MID + p.off; let top = p.y - totW/2, gi = 0; p.top = top;
+    const totW = p.w + p.gaps.reduce((t,g)=>t+g.g,0); p.y = MID + p.off; let top = p.y - totW/2, gi = 0; p.top = top; p.bottom = top + totW;
     for(const h of p.order){
       for(; gi < p.gaps.length && p.gaps[gi].cut < h.key; gi++){ const g = p.gaps[gi]; g.yt = top; top += g.g; g.yb = top; }
       const hgt = h.f*p.w; p.he.set(h.id, [top, top+hgt]); top += hgt; }
@@ -326,8 +326,8 @@ function columnPieces(a, b, c, xa, xc){
 }
 let trail = [];                                      // step down: the steps taken: {kind:"current"|"song"|"pond"|"loop", ...}
 let LIT = null;                                      // step down: (hill, reading) -> 0..1, how brightly it is lit; null = everything
-const PAPER = toLab("#e2d3b1");
-function litColor(v, t){ if(t >= 1) return cubeColor(v);  // unlit: most of the way to a pale sand
+const PAPER = toLab("#2b2a28");
+function litColor(v, t){ if(t >= 1) return cubeColor(v);  // unlit: most of the way to a dark grey, a little lighter than the page
   const f = 0.12 + 0.88*t; return `rgb(${fromLab(cubeLab(v).map((x,i)=>x*f + PAPER[i]*(1-f)))})`; }
 function drawCurrents(pieces){                          // current by current from top to bottom of the stack, each over the one above it
   pieces.sort((x,y)=>byPlace(x.h, y.h) || x.xm-y.xm);
@@ -361,12 +361,25 @@ function drawIslands(){
     const mud = r.mud.reduce((t,v)=>t+v,0)/r.mud.length;
     const path = ()=>{ ctx.beginPath(); ctx.moveTo(...top[0]); for(const q of top) ctx.lineTo(...q); for(let j=bot.length-1;j>=0;j--) ctx.lineTo(...bot[j]); ctx.closePath(); };
     const [c0,c1] = ISLAND === "black" ? [INK, INK_MUD] : [SAND_DRY, SAND_WET];
-    path(); ctx.fillStyle = `rgb(${fromLab(c0.map((x,i)=>{ const c = x*(1-mud)+c1[i]*mud; return LIT ? 0.3*c + 0.7*PAPER[i] : c; }))})`; ctx.fill();   // paler, never see-through
+    path(); ctx.fillStyle = `rgb(${fromLab(c0.map((x,i)=>{ const c = x*(1-mud)+c1[i]*mud; return LIT ? 0.3*c + 0.7*PAPER[i] : c; }))})`; ctx.fill();   // fades with the river, never see-through
     if(ISLAND === "black"){ ctx.save(); ctx.strokeStyle = "#fff"; ctx.lineCap = "round"; if(LIT) ctx.globalAlpha = 0.4;      // the shoreline thins out with the island
       for(const [n,side] of [top, bot].entries()) for(let j=1;j<side.length;j++){ if(join[j-1][n] && join[j][n]) continue; const t = Math.max(bot[j-1][1]-top[j-1][1], bot[j][1]-top[j][1]);
         ctx.lineWidth = 0.8*Math.min(1, t/6); ctx.beginPath(); ctx.moveTo(...side[j-1]); ctx.lineTo(...side[j]); ctx.stroke(); }
       ctx.restore(); }
   }
+}
+// ---- a white line around the river, one closed shape between two pauses, along the same curves as the currents.
+// It is drawn first and twice as wide: the river covers the inner half, so thin stretches keep all their colour.
+const OUTLINE = 2;
+function drawOutline(){
+  ctx.save(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 2*OUTLINE; ctx.lineJoin = "round"; if(LIT) ctx.globalAlpha = 0.4;
+  for(let i=0;i<pts.length;i++){ if(pts[i].s.pause) continue;
+    const s = i; while(i+1 < pts.length && !pts[i+1].s.pause) i++;
+    const run = pts.slice(s, i+1), n = run.length-1, x0 = (run[0].x + (pts[s-1]||run[0]).x)/2 - OVER, x1 = (run[n].x + (pts[i+1]||run[n]).x)/2 + OVER;
+    const side = (y, back) => { const q = back ? [...run].reverse() : run;
+      for(let j=0;j<=n;j++) ctx.quadraticCurveTo(q[j].x, y(q[j]), j < n ? (q[j].x+q[j+1].x)/2 : back ? x0 : x1, j < n ? (y(q[j])+y(q[j+1]))/2 : y(q[j])); };
+    ctx.beginPath(); ctx.moveTo(x0, run[0].top); side(p=>p.top); ctx.lineTo(x1, run[n].bottom); side(p=>p.bottom, true); ctx.closePath(); ctx.stroke(); }
+  ctx.restore();
 }
 function draw(){
   const total = build(), dpr = window.devicePixelRatio||1;
@@ -384,11 +397,12 @@ function draw(){
     const a = pts[i-1]||pts[i], b = pts[i], c = pts[i+1]||pts[i];
     const xa = (a.x+b.x)/2 - OVER, xc = (b.x+c.x)/2 + OVER;
     if(b.s.pause){
-      if(i % 3 === 0){ ctx.fillStyle = "rgba(120,100,70,.45)"; ctx.fillRect(b.x, MID-0.5, 1, 1); }
+      if(i % 3 === 0){ ctx.fillStyle = "rgba(165,156,138,.45)"; ctx.fillRect(b.x, MID-0.5, 1, 1); }
       continue;
     }
     pieces.push(...columnPieces(a, b, c, xa, xc));
   }
+  drawOutline();
   drawCurrents(pieces);
   drawIslands();
   const step = trail[trail.length-1], on = step && step.kind === "loop" ? step.n : null;

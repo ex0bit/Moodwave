@@ -22,7 +22,7 @@ M2 = np.array([[.2104542553, .7936177850, -.0040720468], [1.9779984951, -2.42859
 def oklab(l): return M2 @ np.cbrt(M1 @ l)
 def unlab(o): return np.clip(np.linalg.inv(M1) @ (np.linalg.inv(M2) @ o) ** 3, 0, 1)
 #            ---        --+        -+-        -++        +--        +-+        ++-        +++
-CORNERS = ["#02258d", "#373c46", "#dd0023", "#01e816", "#fbca70", "#9203fb", "#fe670a", "#9c98fe"]
+CORNERS = ["#02258d", "#373c46", "#dd0023", "#01e816", "#f9b934", "#9203fb", "#fe670a", "#9c98fe"]
 NAMES = ["Nostalgia", "Void", "Catharsis", "Friction", "Serenity", "Euphoria", "Adrenaline", "Triumph"]
 LABS = [oklab(lin(srgb(c))) for c in CORNERS]
 BROWN, PAPER = oklab(lin(srgb("#6b4a2b"))), lin(srgb("#efe2c4"))

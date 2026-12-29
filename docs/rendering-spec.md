@@ -20,7 +20,7 @@ Each archetype (family) is one octant of the V-E-T cube, identified by the **sig
 | − − + | Void (The Deep Void) | dark ambient, drone, slowcore, melancholic post-rock, sad trip-hop | dark charcoal `#373c46` |
 | − + − | Catharsis (Defiant Catharsis) | punk, metal, hardcore, grunge | blood red `#dd0023` |
 | − + + | Friction (Anxious Friction) | breakcore, industrial techno, dark club, math rock, glitch | hope green `#01e816` |
-| + − − | Serenity (Cozy Serenity) | warm jazz, soft acoustic, bossa nova, mellow soul | honey `#fbca70` |
+| + − − | Serenity (Cozy Serenity) | warm jazz, soft acoustic, bossa nova, mellow soul | honey `#f9b934` |
 | + − + | Euphoria (Dreamy Euphoria) | dream pop, shoegaze, ambient house, chillwave, liquid drum & bass | true purple `#9203fb` |
 | + + − | Adrenaline (Candid Adrenaline) | pop-punk, ska, rock 'n' roll, garage rock, brass & funk, uplifting indie rock | punchy orange `#fe670a` |
 | + + + | Triumph (Resonant Triumph) | festival EDM, eurodance, hyperpop, synthwave, epic orchestral | light indigo `#9c98fe` |
@@ -44,12 +44,12 @@ Each archetype (family) is one octant of the V-E-T cube, identified by the **sig
 
 Family nouns (Nostalgia, Void, Catharsis, Friction, Serenity, Euphoria, Adrenaline, Triumph) label the octant; legends show families, hovers show sector names.
 
-**Palette nudged 7 Dec 2026** (background warm ochre `#efe2c4`): the table above. Each corner was pushed toward its feeling (friction = hope green, nostalgia = ink blue, catharsis = blood red, euphoria = a true purple) and away from its look-alikes; brown `#6b4a2b` is the centre.
+**Palette nudged 7 Dec 2026** (on a warm ochre background, `#efe2c4`): the table above. Each corner was pushed toward its feeling (friction = hope green, nostalgia = ink blue, catharsis = blood red, euphoria = a true purple) and away from its look-alikes; brown `#6b4a2b` is the centre. **Honey made fuller 29 Dec 2026** (`#fbca70` → `#f9b934`): the old one was pale and close to the background. **Dark pages since 29 Dec 2026:** background `#121212`, clearly darker than the void's anthracite and the ink blue, so both stay visible. The Splash is still painted on `#efe2c4`.
 
 **Colour by gravity wells (7 Dec 2026; replaces the per-sector colours of 6 Dec).** The colour of any point in the cube, not just of a sector: every corner and the middle pull on it, like gravity wells.
 - **Corners, per axis.** Each axis value x (−1…+1) becomes p = ease((x+1)/2), where ease is smoothstep (3t² − 2t³) applied twice: flat near the walls of the cube, steep in the middle of the axis. The eight corner colours are mixed with the weights p or (1 − p) per axis (the product over the three axes), in OKLab. So a colour holds deep in its corner and crosses over to the neighbour quickly near the wall between them; because the blend is per axis, a point near a wall shows which family it borders.
 - **The centre.** Brown pulls by distance r from 0/0/0 as a bell curve: weight exp(−(r/0.22)²), so only the very middle turns brown (almost nothing beyond r ≈ 0.4).
-- **Check:** pairs of sectors far apart in the cube that still look alike: 2,281 with the old palette and blend, 1,041 with the nudged palette, 366 with the nudged palette and the eased curves.
+- **Check:** pairs of sectors far apart in the cube that still look alike: 2,281 with the old palette and blend, 1,041 with the nudged palette, 366 with the nudged palette and the eased curves (all three counted with the old honey).
 - Names still come from the 512 sectors above; colours no longer do.
 - **Two sliders under test (24 Dec 2026)**, drawing only, 50 = the curves above. **Corner to corner:** how a colour crosses the wall to the neighbouring family, from a straight blend (0) to a hard cut (100). **Corner to centre:** how far a corner's colour holds on the way in; a point moves outward along its ray from the centre (distance m, its largest axis value, becomes m^(2 − c/50)), so at 100 only the exact centre is brown. Points on the cube's walls don't move, so the two sliders stay independent. Once a setting is chosen, it replaces the curves above.
 
@@ -135,6 +135,7 @@ Per period the three shares are ranked against the same shares of the periods **
 - **The stack: newcomers attach (24 Dec 2026).** All currents share one stack, whatever stream they belong to, and a current never changes place. A new current starts as a point on the shore of the current that **sounds closest** at that moment (distance between the summits, at most 0.5), directly above or below it; if nothing sounds close, on the river's upper or lower edge. Of the two places it takes the one where **the river moves least** over its life (up to half a year): the sideways movement of every current's middle, weighted by its width, plus 25 px for every extra place where two streams' hills interleave. A hill away for more than 2 weeks comes back as a new current and attaches again; the old one runs out where it was. After a pause there is nothing to attach to, so every place is tried. Measured on lightly smoothed shares (6 days), so the order never changes with the slider. Before, a returning hill kept its current and jumped to its new place within one reading, tearing gaps into its neighbours that looked like islands.
 - **Pauses:** the river ends and starts as one, at its true width, with a clean edge. Currents don't taper off one by one.
 - **Shorelines** (toggle, for comparison): **shared**, each current is painted down to the river's lower edge and the next one over it, so two neighbours have one border and nothing can show between them; or **separate**, every current cut out on its own.
+- **Outline** (29 Dec 2026): a white line of 2 px around the river, closed at every pause. It lies outside the river's edge, so thin stretches keep all their colour.
 - **Islands** open where the two streams' currents touch and keep that place for as long as the streams still meet there. When they no longer do, the island closes there and another opens where they meet now, each smoothed on its own, so a shore never jumps. An island closes as the currents on one side of it run out; two islands with nothing between them share one shoreline.
 - **Hover** shows the reading (dates, plays, settledness), its streams and splits, and the hill under the pointer with its sector name, share of its stream and top albums.
 
@@ -174,7 +175,7 @@ Readings without enough plays are pauses: a dotted thread, never filled in as if
 
 ### 2.11 The step down [built 28 Dec 2026]
 
-A click goes one level deeper each time; everything else fades to a pale sand.
+A click goes one level deeper each time; everything else fades to a dark grey, a little lighter than the page, and the white lines dim with it.
 
 - **Current → five songs.** The current lights up wherever it flowed in the whole history, only that one; its ends fade over a few days. Below the river: its name in the clicked reading, its hash, the moment and song of its birth, which visit this is, and its five most played songs in that reading. In the JSON: `currents` (`{id: [hash, first song, second of the first play]}`).
 - **Song → its ponds.** A pond is a named group of songs that are often played together. Songs in none are marked and can't be clicked.
@@ -213,6 +214,7 @@ The colour cube seen as a ball that turns so the music playing now is always fro
 - **Turning.** The current point faces the viewer, energy points up, so the same music always gives the same picture. Dragging looks around; letting go turns back.
 - **No score:** no spot, and the ball rests where it was.
 - **Under test (sliders):** spot size, spot fill (how the fade runs inside it), shading (brightness only, off by default so every colour is exact), and the two colour curves of §1.
+- **Under test (switches, all off by default):** five effects for a rounder look. Family borders (hairlines where an axis is zero, not inside the spot), side light from the upper left, a dent lit by the same light, a rim light on the lit side, a soft highlight. None of them changes the colour in the middle of the spot.
 
 ---
 

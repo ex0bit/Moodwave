@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex, nofollow">
 <title>Moodwave Sphere</title>
 <style>
-:root{--bg:#efe2c4;--panel:#f8efdb;--ink:#2b241a;--mute:#7a6c55;--line:#dccaa3}
+:root{color-scheme:dark;--bg:#121212;--panel:#1e1e1e;--ink:#eee6d6;--mute:#a59c8a;--line:#363636}
 *{box-sizing:border-box}
 body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;background:var(--bg);color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif}
 h1{font-size:18px;margin:0;font-weight:650;align-self:flex-start;padding:16px 16px 0}
@@ -23,6 +23,15 @@ input[type=range]{accent-color:var(--ink)}
 #pos{flex:1;min-width:160px}
 #spot{display:inline-block;margin-top:6px;color:var(--ink);font-size:14px}
 button{border:1px solid var(--line);border-radius:999px;background:var(--panel);color:var(--ink);padding:6px 14px;font:inherit;font-size:14px;cursor:pointer}
+.fx{display:inline-flex;gap:6px;align-items:center}
+.row .fx label{cursor:pointer;color:var(--ink)}
+input[role=switch]{appearance:none;-webkit-appearance:none;margin:0;width:34px;height:20px;border-radius:999px;background:var(--line);position:relative;cursor:pointer;transition:background .15s}
+input[role=switch]::after{content:"";position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;background:var(--mute);transition:transform .15s,background .15s}
+input[role=switch]:checked{background:var(--ink)}
+input[role=switch]:checked::after{transform:translateX(14px);background:var(--bg)}
+button.info{width:22px;height:22px;padding:0;font:italic 600 13px/1 Georgia,serif;color:var(--mute)}
+button.info[aria-expanded=true]{background:var(--ink);color:var(--bg)}
+#about{margin:0;padding:4px 16px 8px;max-width:600px;text-align:center;font-size:14px;color:var(--mute)}
 body.viewer .adjust{display:none!important}
 </style>
 </head>
@@ -35,6 +44,14 @@ body.viewer .adjust{display:none!important}
   <button id="prev" aria-label="Previous play">◀</button><button id="play">Step through</button><button id="next" aria-label="Next play">▶</button>
   <input type="range" id="pos" min="0" step="1" aria-label="Position in the listening history">
 </div>
+<div class="row adjust" id="fx">
+  <span class="fx"><label><input type="checkbox" role="switch" id="lines">Family borders</label><button class="info" aria-label="About: Family borders" aria-expanded="false" aria-controls="about" data-about="Thin lines where valence, energy and texture cross zero. They split the ball into its eight families and bend with it as it turns. Hidden inside the spot.">i</button></span>
+  <span class="fx"><label><input type="checkbox" role="switch" id="light">Side light</label><button class="info" aria-label="About: Side light" aria-expanded="false" aria-controls="about" data-about="Light from the upper left: the far side falls into soft shadow. The middle stays unshaded, so the current point keeps its exact colour. Changes brightness, not hue.">i</button></span>
+  <span class="fx"><label><input type="checkbox" role="switch" id="dent">Real dent</label><button class="info" aria-label="About: Real dent" aria-expanded="false" aria-controls="about" data-about="The same light falls into the spot: its upper-left wall goes darker, its lower-right wall catches light. The deeper the point sits in the cube, the stronger the effect; close to the cube's wall it stays almost flat. The very middle keeps its exact colour.">i</button></span>
+  <span class="fx"><label><input type="checkbox" role="switch" id="rim">Rim light</label><button class="info" aria-label="About: Rim light" aria-expanded="false" aria-controls="about" data-about="A fine bright edge on the lit side, which lifts the ball off the dark page.">i</button></span>
+  <span class="fx"><label><input type="checkbox" role="switch" id="gloss">Highlight</label><button class="info" aria-label="About: Highlight" aria-expanded="false" aria-controls="about" data-about="A soft glint at the upper left, as on a polished ball. It washes out the colours beneath it a little.">i</button></span>
+</div>
+<p id="about" class="adjust" role="status" hidden></p>
 <div class="row adjust">
   <label title="Radius of the spot around the current point, in sphere radii">spot size <input type="range" id="size" min="0.05" max="1" step="0.01" value="0.2"><output></output></label>
   <label title="Low: only the very middle takes the point's colour. High: it fills the spot, with a quick fade at its edge">spot fill <input type="range" id="fill" min="0" max="100" value="50"><output></output></label>
@@ -48,7 +65,7 @@ let DATA = /*__DATA__*/null;
 const $ = id => document.getElementById(id);
 // ---- colour by gravity wells (rendering-spec §1; same formula as scripts/river/river.html, here in the shader).
 // Corners in V,E,T bit order 000..111.
-const CORNERS = ["#02258d","#373c46","#dd0023","#01e816","#fbca70","#9203fb","#fe670a","#9c98fe"], CENTER = "#6b4a2b";
+const CORNERS = ["#02258d","#373c46","#dd0023","#01e816","#f9b934","#9203fb","#fe670a","#9c98fe"], CENTER = "#6b4a2b";
 const NAMES = [["Hazy Nostalgia","Melancholic Nostalgia","Sorrowful Nostalgia"],["Enter The Void","The Deep Void","Beyond The Void"],
   ["Calm Catharsis","Defiant Catharsis","Relentless Catharsis"],["Mellow Friction","Anxious Friction","Frantic Friction"],
   ["Vivid Serenity","Cozy Serenity","Velvet Serenity"],["Bittersweet Euphoria","Dreamy Euphoria","Hypnotic Euphoria"],
@@ -68,6 +85,8 @@ function toLab(hex){ const [r,g,b] = [1,3,5].map(i=>lin(parseInt(hex.slice(i,i+2
 const FRAG = `#version 300 es
 precision highp float;
 uniform vec2 res; uniform mat3 view; uniform vec3 dir; uniform float depth, size, fill, CC, CZ, shade, ring, hair;
+uniform float lines, light, dent, rim, gloss;                      // the 3D effects under test, each 0 or 1
+const vec2 SUN = vec2(-.67,.74);                                  // where the light comes from on the screen: upper left
 uniform vec3 corner[8]; uniform vec3 centre; out vec4 col;
 float wells(float t){ t = t*t*(3.-2.*t); return t*t*(3.-2.*t); }
 float ease(float t){ return CC >= 100. ? step(.5, t) : CC <= 50. ? mix(t, wells(t), CC/50.) : wells(clamp(.5+(t-.5)*50./(100.-CC), 0., 1.)); }
@@ -93,26 +112,35 @@ void main(){
   float k = sink(d);
   vec3 wall = w/max(max(abs(w.x),abs(w.y)),abs(w.z));
   vec3 rgbl = rgb(cubeLab(wall*mix(1., depth, k)));
-  // light comes from the viewer: full in the middle, so the point shows its true colour
-  vec3 nn = n;
+  // shading: light from the viewer, full in the middle, so the point shows its true colour
+  vec3 nn = n; float wallLit = 0.;                                 // dent wall: + faces the side light, - faces away
   if(d < size && d > 1e-4){ float e = .004, slope = (sink(d+e)-sink(max(0.,d-e)))/(d+e-max(0.,d-e))*(1.-depth)*size*.9;
-    nn = normalize(n + transpose(view)*((w-c*dir)/d)*slope); }
+    vec3 out_ = transpose(view)*((w-c*dir)/d);
+    nn = normalize(n + out_*slope); wallLit = dot(out_.xy, SUN)*slope/(1.-slope); }   // slope < 0: it falls towards the middle
   rgbl *= mix(1., .25+.75*max(0.,nn.z), shade);
+  rgbl *= 1.-light*.85*smoothstep(.3, 1.05, -dot(n.xy, SUN));      // the middle and the lit side stay exact
+  rgbl = wallLit < 0. ? rgbl*(1.+dent*1.5*max(wallLit,-.6)) : mix(rgbl, vec3(1), dent*.5*wallLit);
+  rgbl = mix(rgbl, vec3(1), gloss*.3*exp(-dot(n.xy-.56*SUN, n.xy-.56*SUN)/.03));
+  rgbl = mix(rgbl, vec3(1.,.95,.86), rim*.75*smoothstep(.965, 1., r)*smoothstep(.1, .9, dot(q/max(r,1e-6), SUN)));
   vec3 s = mix(12.92*rgbl, 1.055*pow(max(rgbl,1e-6),vec3(1./2.4))-.055, step(.0031308,rgbl));
   // black hairline around the spot, the same width at any size or angle; hidden while there is no score
   float fw = max(fwidth(length(w-c*dir)), 1e-6);
   if(c > 0. && abs(d-size) < .03) s *= 1.-ring*(1.-smoothstep(hair*.5-.5, hair*.5+.5, abs(d-size)/fw));
+  // family borders: great circles where an axis is zero, fainter than the spot's ring and never inside the spot
+  vec3 b = smoothstep(hair-.5, hair+.5, abs(w)/max(fwidth(w), vec3(1e-6)));
+  if(d > size || ring < .5) s *= 1.-lines*.45*(1.-min(b.x, min(b.y, b.z)));
   float a = 1.-smoothstep(1.-px, 1.+px, r); col = vec4(s*a, a);
 }`;
 const cv = $("c"), gl = cv.getContext("webgl2", {premultipliedAlpha:true, preserveDrawingBuffer:true});
 let U = {};
+const FX = ["lines","light","dent","rim","gloss"];     // on/off switches; the ids are the shader's names
 function setup(){
   const pr = gl.createProgram();
   for(const [t,s] of [[gl.VERTEX_SHADER,"#version 300 es\nvoid main(){ gl_Position = vec4(vec2(gl_VertexID==1?3.:-1., gl_VertexID==2?3.:-1.),0,1); }"],[gl.FRAGMENT_SHADER,FRAG]]){
     const sh = gl.createShader(t); gl.shaderSource(sh,s); gl.compileShader(sh);
     if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh)); gl.attachShader(pr,sh); }
   gl.linkProgram(pr); gl.useProgram(pr); gl.bindVertexArray(gl.createVertexArray());
-  for(const n of ["res","view","dir","depth","size","fill","CC","CZ","shade","ring","hair","corner","centre"]) U[n] = gl.getUniformLocation(pr,n);
+  for(const n of ["res","view","dir","depth","size","fill","CC","CZ","shade","ring","hair","corner","centre",...FX]) U[n] = gl.getUniformLocation(pr,n);
   gl.uniform3fv(U.corner, CORNERS.flatMap(toLab)); gl.uniform3fv(U.centre, toLab(CENTER));
 }
 
@@ -147,6 +175,7 @@ function draw(now){ raf = 0;
   gl.uniformMatrix3fv(U.view,false,cols(mul(ori,peek))); gl.uniform3fv(U.dir, cols(ori).slice(6)); gl.uniform1f(U.depth, depth);
   gl.uniform1f(U.ring, ring); gl.uniform1f(U.hair, 0.5*w/cv.clientWidth);   // half a CSS pixel
   gl.uniform1f(U.size,+$("size").value); gl.uniform1f(U.fill,+$("fill").value); gl.uniform1f(U.CC,+$("cc").value); gl.uniform1f(U.CZ,+$("cz").value); gl.uniform1f(U.shade,$("shade").value/100);
+  for(const f of FX) gl.uniform1f(U[f], $(f).checked ? 1 : 0);
   gl.drawArrays(gl.TRIANGLES,0,3);
   if(t<1 || (!held && peek[0]<0.99999)) wake(); }
 // drag to look around; let go and it turns back to the music
@@ -186,6 +215,10 @@ else {
   $("prev").onclick = ()=>show(at-1); $("next").onclick = ()=>show(at+1); $("play").onclick = toggle; $("pos").oninput = e=>show(+e.target.value);
   for(const id of ["size","fill","cc","cz","shade"]){ const el = $(id), f = ()=>{ el.nextElementSibling.textContent = el.value; if(id==="cc"||id==="cz"){ const v = DATA.tracks[DATA.plays[at][1]][3], i = $("fam").firstElementChild; if(v&&i) i.style.background = colourOf(v); } wake(); };
     el.oninput = f; el.nextElementSibling.textContent = el.value; }
+  for(const f of FX) $(f).onchange = wake;
+  for(const b of document.querySelectorAll(".info")) b.onclick = ()=>{ const open = b.getAttribute("aria-expanded") !== "true";
+    for(const o of document.querySelectorAll(".info")) o.setAttribute("aria-expanded", o === b && open);
+    $("about").textContent = b.dataset.about; $("about").hidden = !open; };
   addEventListener("resize", wake); show(DATA.plays.length-1, true);
 }
 }
