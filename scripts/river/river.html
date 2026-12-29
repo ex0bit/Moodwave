@@ -44,11 +44,10 @@ body.viewer .adjust{display:none!important}
 <header>
   <h1>Moodwave · River</h1>
   <label class="stat adjust">smoothing <input type="range" id="sm" min="0" max="12" step="0.25" value="5" style="vertical-align:middle"> <span id="smv">5</span></label>
-  <label class="stat adjust" title="How a colour crosses to the neighbouring family: soft wash to hard cut. 50 = the spec's curve">corner to corner <input type="range" id="cc" min="0" max="100" step="1" value="50" style="vertical-align:middle"> <span id="ccv">50</span></label>
-  <label class="stat adjust" title="How far a corner's solid colour holds on the way to the centre: early fade to no fade. 50 = the spec's curve">corner to centre <input type="range" id="cz" min="0" max="100" step="1" value="50" style="vertical-align:middle"> <span id="czv">50</span></label>
+  <label class="stat adjust" title="How a colour crosses to the neighbouring family: soft wash to hard cut. 50 = the spec's curve">corner to corner <input type="range" id="cc" min="0" max="100" step="1" value="65" style="vertical-align:middle"> <span id="ccv">65</span></label>
+  <label class="stat adjust" title="How far a corner's solid colour holds on the way to the centre: early fade to no fade. 50 = the spec's curve">corner to centre <input type="range" id="cz" min="0" max="100" step="1" value="65" style="vertical-align:middle"> <span id="czv">65</span></label>
   <div class="seg adjust" id="ser"><button data-s="">2 weeks</button><button data-s="monthly">Monthly</button></div>
   <div class="seg adjust" id="isl"><button data-i="black" class="on">Black islands</button><button data-i="sand">Sand</button></div>
-  <div class="seg adjust" id="shore"><button data-o="1" class="on">Shared shorelines</button><button data-o="">Separate currents</button></div>
   <span class="stat" id="stat"></span>
 </header>
 <div id="wrap"><canvas id="c"></canvas></div>
@@ -84,7 +83,7 @@ const wells = t => { t = t*t*(3-2*t); return t*t*(3-2*t); };    // steep wells: 
 //   above 50 the same curve squeezed ever closer to the wall, at 100 a hard cut.
 // CZ, corner to centre: how far a corner's colour holds on the way in. A point is moved along its ray from the centre
 //   (distance m to m^g, m = its largest axis value); points on the cube's walls never move, so CC is unaffected.
-let CC = 50, CZ = 50;
+let CC = 65, CZ = 65;
 const ease = t => CC >= 100 ? (t >= 0.5 ? 1 : 0) : CC <= 50 ? t + (wells(t)-t)*CC/50
   : wells(Math.max(0, Math.min(1, 0.5 + (t-0.5)*50/(100-CC))));
 const pushOut = v => { const m = Math.max(...v.map(Math.abs)); if(CZ === 50 || m < 1e-9 || m >= 1) return v; const f = Math.pow(m, 1 - CZ/50); return v.map(x=>x*f); };
@@ -305,9 +304,8 @@ function build(){
   return n*STEP_W;
 }
 // ---- currents: one ribbon per current, through the middle of its neighbours' edges
-// SHARED: two neighbouring currents have one shoreline. Each current is painted from its upper shore down to the river's lower
-// edge and the next one over it, so nothing can show between them. Off: every current is cut out on its own.
-let SHARED = !!document.querySelector("#shore .on").dataset.o;
+// Two neighbouring currents have one shoreline. Each current is painted from its upper shore down to the river's lower
+// edge and the next one over it, so nothing can show between them.
 const OVER = 0.4;                                    // columns overlap a little, so no seam shows between them
 function edgeAt(p, h, ref){                          // where current h lies at reading p
   const e = p.he.get(h.id); if(e) return e;
@@ -331,7 +329,7 @@ function litColor(v, t){ if(t >= 1) return cubeColor(v);  // unlit: most of the 
   const f = 0.12 + 0.88*t; return `rgb(${fromLab(cubeLab(v).map((x,i)=>x*f + PAPER[i]*(1-f)))})`; }
 function drawCurrents(pieces){                          // current by current from top to bottom of the stack, each over the one above it
   pieces.sort((x,y)=>byPlace(x.h, y.h) || x.xm-y.xm);
-  for(const q of pieces){ const {lt,rt,mt,mb,xa,xm,xc} = q, z = SHARED ? q.low : q;
+  for(const q of pieces){ const {lt,rt,mt,mb,xa,xm,xc} = q, z = q.low;
     ctx.beginPath(); ctx.moveTo(xa,lt); ctx.quadraticCurveTo(xm,mt,xc,rt); ctx.lineTo(xc,z.rb); ctx.quadraticCurveTo(xm,z.mb,xa,z.lb); ctx.closePath();
     const t = LIT ? LIT(q.h.hid, q.i) : 1; ctx.fillStyle = litColor(q.h.sum, t); ctx.fill();
     const th = Math.min((mb-mt)*0.45, 7);
@@ -527,8 +525,6 @@ const slider = (id, set) => { const el = document.getElementById(id), take = ()=
 slider("sm", v=>{ SMOOTH = v; });
 slider("cc", v=>{ CC = v; colCache.clear(); });
 slider("cz", v=>{ CZ = v; colCache.clear(); });
-document.querySelectorAll("#shore button").forEach(bt=>bt.onclick=()=>{ SHARED = !!bt.dataset.o;
-  document.querySelectorAll("#shore button").forEach(x=>x.classList.toggle("on", x===bt)); redraw(); });
 document.querySelectorAll("#ser button").forEach(bt=>{ bt.classList.toggle("on", (bt.dataset.s==="monthly") === MONTHLY);
   if(!DATA.steps_m && bt.dataset.s) bt.disabled = true;
   bt.onclick = ()=>{ try{ history.replaceState(null, "", "#"+bt.dataset.s); }catch(e){}      // a preview may not allow it

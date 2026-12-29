@@ -45,17 +45,15 @@ body.viewer .adjust{display:none!important}
   <input type="range" id="pos" min="0" step="1" aria-label="Position in the listening history">
 </div>
 <div class="row adjust" id="fx">
-  <span class="fx"><label><input type="checkbox" role="switch" id="lines">Family borders</label><button class="info" aria-label="About: Family borders" aria-expanded="false" aria-controls="about" data-about="Thin lines where valence, energy and texture cross zero. They split the ball into its eight families and bend with it as it turns. Hidden inside the spot.">i</button></span>
-  <span class="fx"><label><input type="checkbox" role="switch" id="light">Side light</label><button class="info" aria-label="About: Side light" aria-expanded="false" aria-controls="about" data-about="Light from the upper left: the far side falls into soft shadow. The middle stays unshaded, so the current point keeps its exact colour. Changes brightness, not hue.">i</button></span>
-  <span class="fx"><label><input type="checkbox" role="switch" id="dent">Real dent</label><button class="info" aria-label="About: Real dent" aria-expanded="false" aria-controls="about" data-about="The same light falls into the spot: its upper-left wall goes darker, its lower-right wall catches light. The deeper the point sits in the cube, the stronger the effect; close to the cube's wall it stays almost flat. The very middle keeps its exact colour.">i</button></span>
-  <span class="fx"><label><input type="checkbox" role="switch" id="rim">Rim light</label><button class="info" aria-label="About: Rim light" aria-expanded="false" aria-controls="about" data-about="A fine bright edge on the lit side, which lifts the ball off the dark page.">i</button></span>
-  <span class="fx"><label><input type="checkbox" role="switch" id="gloss">Highlight</label><button class="info" aria-label="About: Highlight" aria-expanded="false" aria-controls="about" data-about="A soft glint at the upper left, as on a polished ball. It washes out the colours beneath it a little.">i</button></span>
+  <span class="fx"><label><input type="checkbox" role="switch" id="lines" checked>Family borders</label><button class="info" aria-label="About: Family borders" aria-expanded="false" aria-controls="about" data-about="Thin lines where valence, energy and texture cross zero. They split the ball into its eight families and bend with it as it turns. They fade out inside the spot.">i</button></span>
+  <span class="fx"><label><input type="checkbox" role="switch" id="dent" checked>Real dent</label><button class="info" aria-label="About: Real dent" aria-expanded="false" aria-controls="about" data-about="Light from the upper left falls into the spot: its upper-left wall goes darker, its lower-right wall catches light. The deeper the point sits in the cube, the stronger the effect; close to the cube's wall it stays almost flat. The floor shows the point's real colour from inside the cube.">i</button></span>
 </div>
 <p id="about" class="adjust" role="status" hidden></p>
 <div class="row adjust">
   <label title="Radius of the spot around the current point, in sphere radii">spot size <input type="range" id="size" min="0.05" max="1" step="0.01" value="0.2"><output></output></label>
-  <label title="Low: only the very middle takes the point's colour. High: it fills the spot, with a quick fade at its edge">spot fill <input type="range" id="fill" min="0" max="100" value="50"><output></output></label>
-  <label title="How a colour crosses to the neighbouring family. 50 = as in the spec">corner to corner <input type="range" id="cc" min="0" max="100" value="50"><output></output></label>
+  <label title="Low: only the very middle takes the point's colour. High: it fills the spot, with a quick fade at its edge">spot fill <input type="range" id="fill" min="0" max="100" value="80"><output></output></label>
+  <label title="How a colour crosses to the neighbouring family on the surface. 50 = as in the spec">corner to corner <input type="range" id="cc" min="0" max="100" value="75"><output></output></label>
+  <label title="The same inside the spot. 50 = the point's colour as in the spec; lower = softer, further from the surface">inside <input type="range" id="ci" min="0" max="100" value="50"><output></output></label>
   <label title="How far a corner's colour holds on the way to the centre. 50 = as in the spec">corner to centre <input type="range" id="cz" min="0" max="100" value="50"><output></output></label>
   <label title="Darkens the ball towards its edge and in the dent, for a 3D look. Never changes the hue. 0 = exact colours">shading <input type="range" id="shade" min="0" max="100" value="0"><output></output></label>
 </div>
@@ -84,16 +82,16 @@ function toLab(hex){ const [r,g,b] = [1,3,5].map(i=>lin(parseInt(hex.slice(i,i+2
 // very middle exactly to the point's own depth, and takes the colour of the place in the cube it has sunk to.
 const FRAG = `#version 300 es
 precision highp float;
-uniform vec2 res; uniform mat3 view; uniform vec3 dir; uniform float depth, size, fill, CC, CZ, shade, ring, hair;
-uniform float lines, light, dent, rim, gloss;                      // the 3D effects under test, each 0 or 1
+uniform vec2 res; uniform mat3 view; uniform vec3 dir; uniform float depth, size, fill, CC, CI, CZ, shade, ring, hair;
+uniform float lines, dent;                                        // switches, each 0 or 1
 const vec2 SUN = vec2(-.67,.74);                                  // where the light comes from on the screen: upper left
 uniform vec3 corner[8]; uniform vec3 centre; out vec4 col;
 float wells(float t){ t = t*t*(3.-2.*t); return t*t*(3.-2.*t); }
-float ease(float t){ return CC >= 100. ? step(.5, t) : CC <= 50. ? mix(t, wells(t), CC/50.) : wells(clamp(.5+(t-.5)*50./(100.-CC), 0., 1.)); }
-vec3 cubeLab(vec3 v){
+float ease(float t, float cc){ return cc >= 100. ? step(.5, t) : cc <= 50. ? mix(t, wells(t), cc/50.) : wells(clamp(.5+(t-.5)*50./(100.-cc), 0., 1.)); }
+vec3 cubeLab(vec3 v, float cc){
   float m = max(max(abs(v.x),abs(v.y)),abs(v.z));
   if(m > 1e-6 && m < 1.) v *= pow(m, 1.-CZ/50.);
-  vec3 p = clamp((v+1.)/2., 0., 1.); p = vec3(ease(p.x), ease(p.y), ease(p.z));
+  vec3 p = clamp((v+1.)/2., 0., 1.); p = vec3(ease(p.x,cc), ease(p.y,cc), ease(p.z,cc));
   vec3 o = vec3(0);
   for(int i=0;i<8;i++) o += corner[i]*((i&4)!=0?p.x:1.-p.x)*((i&2)!=0?p.y:1.-p.y)*((i&1)!=0?p.z:1.-p.z);
   return mix(o, centre, exp(-dot(v,v)/(.22*.22)));
@@ -111,36 +109,30 @@ void main(){
   float c = dot(w, dir), d = c > 0. ? length(w-c*dir) : 9.;       // distance from the point as seen from straight above it
   float k = sink(d);
   vec3 wall = w/max(max(abs(w.x),abs(w.y)),abs(w.z));
-  vec3 rgbl = rgb(cubeLab(wall*mix(1., depth, k)));
+  vec3 rgbl = rgb(cubeLab(wall*mix(1., depth, k), mix(CC, CI, k*ring)));   // crisp surface, the point's own colour inside
   // shading: light from the viewer, full in the middle, so the point shows its true colour
   vec3 nn = n; float wallLit = 0.;                                 // dent wall: + faces the side light, - faces away
   if(d < size && d > 1e-4){ float e = .004, slope = (sink(d+e)-sink(max(0.,d-e)))/(d+e-max(0.,d-e))*(1.-depth)*size*.9;
     vec3 out_ = transpose(view)*((w-c*dir)/d);
-    nn = normalize(n + out_*slope); wallLit = dot(out_.xy, SUN)*slope/(1.-slope); }   // slope < 0: it falls towards the middle
+    nn = normalize(n + out_*slope); wallLit = dot(out_.xy, SUN)*slope/(1.-slope)*(1.-k)*1.6; }   // slope < 0: it falls towards the middle; the floor stays unlit
   rgbl *= mix(1., .25+.75*max(0.,nn.z), shade);
-  rgbl *= 1.-light*.85*smoothstep(.3, 1.05, -dot(n.xy, SUN));      // the middle and the lit side stay exact
-  rgbl = wallLit < 0. ? rgbl*(1.+dent*1.5*max(wallLit,-.6)) : mix(rgbl, vec3(1), dent*.5*wallLit);
-  rgbl = mix(rgbl, vec3(1), gloss*.3*exp(-dot(n.xy-.56*SUN, n.xy-.56*SUN)/.03));
-  rgbl = mix(rgbl, vec3(1.,.95,.86), rim*.75*smoothstep(.965, 1., r)*smoothstep(.1, .9, dot(q/max(r,1e-6), SUN)));
+  rgbl = wallLit < 0. ? rgbl*(1.+dent*1.5*max(wallLit,-.6)) : mix(rgbl, vec3(1), dent*.35*wallLit);
   vec3 s = mix(12.92*rgbl, 1.055*pow(max(rgbl,1e-6),vec3(1./2.4))-.055, step(.0031308,rgbl));
-  // black hairline around the spot, the same width at any size or angle; hidden while there is no score
-  float fw = max(fwidth(length(w-c*dir)), 1e-6);
-  if(c > 0. && abs(d-size) < .03) s *= 1.-ring*(1.-smoothstep(hair*.5-.5, hair*.5+.5, abs(d-size)/fw));
-  // family borders: great circles where an axis is zero, fainter than the spot's ring and never inside the spot
+  // family borders: great circles where an axis is zero, fading out inside the spot
   vec3 b = smoothstep(hair-.5, hair+.5, abs(w)/max(fwidth(w), vec3(1e-6)));
-  if(d > size || ring < .5) s *= 1.-lines*.45*(1.-min(b.x, min(b.y, b.z)));
+  s *= 1.-lines*.45*(1.-ring*k)*(1.-min(b.x, min(b.y, b.z)));
   float a = 1.-smoothstep(1.-px, 1.+px, r); col = vec4(s*a, a);
 }`;
 const cv = $("c"), gl = cv.getContext("webgl2", {premultipliedAlpha:true, preserveDrawingBuffer:true});
 let U = {};
-const FX = ["lines","light","dent","rim","gloss"];     // on/off switches; the ids are the shader's names
+const FX = ["lines","dent"];     // on/off switches; the ids are the shader's names
 function setup(){
   const pr = gl.createProgram();
   for(const [t,s] of [[gl.VERTEX_SHADER,"#version 300 es\nvoid main(){ gl_Position = vec4(vec2(gl_VertexID==1?3.:-1., gl_VertexID==2?3.:-1.),0,1); }"],[gl.FRAGMENT_SHADER,FRAG]]){
     const sh = gl.createShader(t); gl.shaderSource(sh,s); gl.compileShader(sh);
     if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh)); gl.attachShader(pr,sh); }
   gl.linkProgram(pr); gl.useProgram(pr); gl.bindVertexArray(gl.createVertexArray());
-  for(const n of ["res","view","dir","depth","size","fill","CC","CZ","shade","ring","hair","corner","centre",...FX]) U[n] = gl.getUniformLocation(pr,n);
+  for(const n of ["res","view","dir","depth","size","fill","CC","CI","CZ","shade","ring","hair","corner","centre",...FX]) U[n] = gl.getUniformLocation(pr,n);
   gl.uniform3fv(U.corner, CORNERS.flatMap(toLab)); gl.uniform3fv(U.centre, toLab(CENTER));
 }
 
@@ -174,7 +166,7 @@ function draw(now){ raf = 0;
   gl.viewport(0,0,w,w); gl.uniform2f(U.res,w,w);
   gl.uniformMatrix3fv(U.view,false,cols(mul(ori,peek))); gl.uniform3fv(U.dir, cols(ori).slice(6)); gl.uniform1f(U.depth, depth);
   gl.uniform1f(U.ring, ring); gl.uniform1f(U.hair, 0.5*w/cv.clientWidth);   // half a CSS pixel
-  gl.uniform1f(U.size,+$("size").value); gl.uniform1f(U.fill,+$("fill").value); gl.uniform1f(U.CC,+$("cc").value); gl.uniform1f(U.CZ,+$("cz").value); gl.uniform1f(U.shade,$("shade").value/100);
+  gl.uniform1f(U.size,+$("size").value); gl.uniform1f(U.fill,+$("fill").value); gl.uniform1f(U.CC,+$("cc").value); gl.uniform1f(U.CI,+$("ci").value); gl.uniform1f(U.CZ,+$("cz").value); gl.uniform1f(U.shade,$("shade").value/100);
   for(const f of FX) gl.uniform1f(U[f], $(f).checked ? 1 : 0);
   gl.drawArrays(gl.TRIANGLES,0,3);
   if(t<1 || (!held && peek[0]<0.99999)) wake(); }
@@ -194,8 +186,8 @@ function show(i, jump){ at = Math.max(0, Math.min(DATA.plays.length-1, i)); cons
   // a search link: the history holds names, not Spotify ids. Nothing is sent until it is clicked
   $("spot").href = "https://open.spotify.com/search/" + encodeURIComponent(`${artist} ${track}`); $("spot").hidden = false;
   $("pos").value = at; aim(v, jump); }
-function colourOf(v){            // the point's own colour, by the same formula as the shader
-  const CC = +$("cc").value, CZ = +$("cz").value, wl = t=>{ t=t*t*(3-2*t); return t*t*(3-2*t); }, m = Math.max(...v.map(Math.abs));
+function colourOf(v){            // the point's own colour, by the same formula as the shader inside the spot
+  const CC = +$("ci").value, CZ = +$("cz").value, wl = t=>{ t=t*t*(3-2*t); return t*t*(3-2*t); }, m = Math.max(...v.map(Math.abs));
   const ez = t => CC>=100 ? +(t>=0.5) : CC<=50 ? t+(wl(t)-t)*CC/50 : wl(Math.max(0,Math.min(1,0.5+(t-0.5)*50/(100-CC))));
   if(m>1e-6 && m<1) v = v.map(x=>x*Math.pow(m,1-CZ/50));
   const p = v.map(x=>ez(Math.max(0,Math.min(1,(x+1)/2)))), wc = Math.exp(-(v[0]**2+v[1]**2+v[2]**2)/0.22**2), C = toLab(CENTER); let o = [0,0,0];
@@ -213,7 +205,7 @@ else if(!gl) $("title").textContent = "This browser has no WebGL 2, which the sp
 else {
   setup(); $("pos").max = DATA.plays.length-1;
   $("prev").onclick = ()=>show(at-1); $("next").onclick = ()=>show(at+1); $("play").onclick = toggle; $("pos").oninput = e=>show(+e.target.value);
-  for(const id of ["size","fill","cc","cz","shade"]){ const el = $(id), f = ()=>{ el.nextElementSibling.textContent = el.value; if(id==="cc"||id==="cz"){ const v = DATA.tracks[DATA.plays[at][1]][3], i = $("fam").firstElementChild; if(v&&i) i.style.background = colourOf(v); } wake(); };
+  for(const id of ["size","fill","cc","ci","cz","shade"]){ const el = $(id), f = ()=>{ el.nextElementSibling.textContent = el.value; if(id==="ci"||id==="cz"){ const v = DATA.tracks[DATA.plays[at][1]][3], i = $("fam").firstElementChild; if(v&&i) i.style.background = colourOf(v); } wake(); };
     el.oninput = f; el.nextElementSibling.textContent = el.value; }
   for(const f of FX) $(f).onchange = wake;
   for(const b of document.querySelectorAll(".info")) b.onclick = ()=>{ const open = b.getAttribute("aria-expanded") !== "true";
